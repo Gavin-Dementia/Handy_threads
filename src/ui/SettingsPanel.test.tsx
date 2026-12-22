@@ -56,6 +56,18 @@ describe('SettingsPanel', () => {
     const ids = onChange.mock.calls[0][0].sizes.map((s) => s.id);
     expect(new Set(ids).size).toBe(4);
   });
+  test('names added sizes by a free number, because the screen already says 尺寸', async () => {
+    const name = async (names: string[]) => {
+      const design = makeDesign();
+      const onChange = settings({ ...design, sizes: names.map((n, i) => ({ ...design.sizes[0], id: i ? n : 's', name: n })) });
+      await userEvent.click(screen.getByRole('button', { name: '新增尺寸' }));
+      cleanup();
+      return onChange.mock.calls[0][0].sizes.at(-1)!.name;
+    };
+    expect(await name(['1'])).toBe('2');
+    expect(await name(['S', 'M', 'L'])).toBe('4');
+    expect(await name(['2', '3'])).toBe('4');
+  });
   test('switches between A and B', async () => {
     const onChange = settings();
     await userEvent.click(screen.getByLabelText(/B 大小不變/));

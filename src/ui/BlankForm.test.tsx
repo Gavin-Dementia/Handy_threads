@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { gridSize } from '../core/gauge';
@@ -35,6 +35,13 @@ test('passes on what was typed last', async () => {
   await type('針數', '61');
   await begin();
   expect(onDone).toHaveBeenCalledWith('麻花圍巾', 61, 120, { stitchesPer10cm: 17, rowsPer10cm: 28 });
+});
+test('uses a number still being typed when the button is pressed without leaving the field', async () => {
+  const onDone = form();
+  await type('針數', '61');
+  expect(screen.getByLabelText('針數')).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: '開始畫' }));
+  expect(onDone).toHaveBeenCalledWith('未命名作品', 61, 40, { stitchesPer10cm: 20, rowsPer10cm: 28 });
 });
 test('shows the size in centimetres', async () => {
   form();

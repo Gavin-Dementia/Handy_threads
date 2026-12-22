@@ -33,6 +33,12 @@ export function SettingsPanel({ design, onChange, onReplaceImage }: Props) {
     ...design, sizes: sizes.map((s) => (s.id === id ? { ...s, ...patch } : s)),
   });
 
+  function addSize() {
+    let number = sizes.length + 1;
+    while (sizes.some((s) => s.name === String(number))) number++;
+    onChange({ ...design, sizes: [...sizes, { ...sizes.at(-1)!, id: newId(), name: String(number) }] });
+  }
+
   function removeSize(id: string) {
     const left = sizes.filter((s) => s.id !== id);
     // Only pictures are measured by the base size, so a blank chart can move on to another one.
@@ -103,7 +109,7 @@ export function SettingsPanel({ design, onChange, onReplaceImage }: Props) {
             </fieldset>
           );
         })}
-        <button onClick={() => onChange({ ...design, sizes: [...sizes, { ...sizes.at(-1)!, id: newId(), name: `尺寸 ${sizes.length + 1}` }] })}>
+        <button onClick={addSize}>
           新增尺寸
         </button>
         {blank && <p className="hint">加大時，新的行加在上方，新的針加在左邊；改小時也從那裡切掉。</p>}

@@ -13,6 +13,10 @@ const STATUS = { saved: '已儲存', saving: '儲存中…', failed: '儲存失�
 /** Stands in for the picture of a blank chart, which never looks at it. */
 const NO_PICTURE: RgbaImage = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) };
 
+/** A blank chart nobody has drawn on or knitted yet; there is nothing to follow, only to draw. */
+const isUntouched = ({ design, progress }: Project) =>
+  design.source === 'blank' && [design.edits, design.shapes, design.stitches, progress].every((x) => Object.keys(x).length === 0);
+
 export function EditorPage({ initial, platform }: { initial: Project; platform: Platform }) {
   const [state, dispatch] = useReducer(editorReducer, initial, initialState);
   const { project } = state;
@@ -21,7 +25,7 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   const { image: picture, failed } = useImage(blank ? null : project.design.imageDataUrl);
   const image = blank ? NO_PICTURE : picture;
   const [chosenSize, setSizeId] = useState(project.design.sizes[0].id);
-  const [page, setPage] = useState<'design' | 'knit'>(() => (matchMedia('(max-width: 759px)').matches ? 'knit' : 'design'));
+  const [page, setPage] = useState<'design' | 'knit'>(() => (matchMedia('(max-width: 759px)').matches && !isUntouched(initial) ? 'knit' : 'design'));
   // The chosen size may have been deleted or undone away.
   const sizeId = project.design.sizes.some((s) => s.id === chosenSize) ? chosenSize : project.design.sizes[0].id;
 
