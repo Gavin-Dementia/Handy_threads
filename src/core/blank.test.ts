@@ -1,0 +1,88 @@
+import { describe, expect, test } from 'vitest';
+import { cutsDrawing, resizeBlank, setBlankGauge } from './blank';
+import { buildChart } from './chart';
+import { gridSize } from './gauge';
+import { NO_STITCH } from './grid';
+import { applyInk, toggleHighlight, type Ink } from './layers';
+import { makeBlankDesign } from './testing';
+import type { Design, RgbaImage } from './types';
+
+const white: RgbaImage = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) };
+const CABLE = 'c22l';
+const at = (col: number, row: number) => ({ col, row });
+const counts = (d: Design) => {
+  const { cols, rows } = gridSize(d.sizes[0], d.gauge);
+  return [cols, rows];
+};
+const chart = (d: Design) => buildChart(d, white, 's');
+/** 40 x 40, with one mark of each kind in row 20. */
+const drawn = () => {
+  let d = applyInk(makeBlankDesign(), 's', [at(10, 20)], { kind: 'yarn', index: 1 });
+  d = applyInk(d, 's', [at(11, 20)], { kind: 'none' });
+  d = applyInk(d, 's', [at(12, 20)], { kind: 'stitch', id: 'purl' });
+  return toggleHighlight(d, 's', [at(13, 20)]);
+};
+
+describe('resizeBlank', () => {
+  test('new rows go on top and new stitches on the left', () => {
+    const { grid, stitches, highlight } = chart(resizeBlank(drawn(), 's', 45, 50));
+    expect([grid.cols, grid.rows]).toEqual([45, 50]);
+    expect(grid.cells[30 * 45 + 15]).toBe(1);
+    expect(grid.cells[30 * 45 + 16]).toBe(NO_STITCH);
+    expect(stitches).toEqual([{ col: 17, row: 30, id: 'purl' }]);
+    expect(highlight![30 * 45 + 18]).toBe(1);
+  });
+  test('making it smaller cuts the top and the left', () => {
+    const { grid, stitches } = chart(resizeBlank(drawn(), 's', 30, 20));
+    expect(grid.cells[0]).toBe(1);
+    expect(stitches).toEqual([{ col: 2, row: 0, id: 'purl' }]);
+  });
+  test('a cable that is cut in part is removed', () => {
+    const d = applyInk(makeBlankDesign(), 's', [at(0, 5)], { kind: 'stitch', id: CABLE });
+    const after = resizeBlank(d, 's', 39, 40);
+    expect(chart(after).stitches).toEqual([]);
+    expect(cutsDrawing(d, after)).toBe(true);
+  });
+  test('leaves other sizes alone', () => {
+    const d = drawn();
+    d.sizes.push({ ...d.sizes[0], id: 'm', name: 'M' });
+    const painted = applyInk(d, 'm', [at(1, 1)], { kind: 'yarn', index: 1 });
+    const after = resizeBlank(painted, 's', 50, 50);
+    expect(after.sizes[1]).toEqual(painted.sizes[1]);
+    expect(after.edits.m).toEqual(painted.edits.m);
+  });
+});
+
+test.each([[17, 23], [20, 28], [33.3, 41.7]])('a gauge of %f x %f keeps every count', (stitchesPer10cm, rowsPer10cm) => {
+  const d = resizeBlank(drawn(), 's', 137, 211);
+  const after = setBlankGauge(d, { stitchesPer10cm, rowsPer10cm });
+  expect(after.gauge).toEqual({ stitchesPer10cm, rowsPer10cm });
+  expect(counts(after)).toEqual([137, 211]);
+  expect(chart(after).grid).toEqual(chart(d).grid);
+});
+
+describe('cutsDrawing', () => {
+  const resized = (d: Design, cols: number, rows: number) => cutsDrawing(d, resizeBlank(d, 's', cols, rows));
+  const corner = (ink: Ink) => applyInk(makeBlankDesign(), 's', [at(0, 0)], ink);
+  test('is false while everything drawn still fits', () => {
+    expect(resized(drawn(), 45, 50)).toBe(false);
+    expect(resized(drawn(), 30, 20)).toBe(false);
+  });
+  test.each<[string, Ink, boolean]>([
+    ['another yarn', { kind: 'yarn', index: 1 }, true],
+    ['the background yarn', { kind: 'yarn', index: 0 }, false],
+    ['a missing stitch', { kind: 'none' }, true],
+    ['a stitch symbol', { kind: 'stitch', id: 'purl' }, true],
+  ])('cutting off %s', (_, ink, expected) => {
+    expect(resized(corner(ink), 40, 39)).toBe(expected);
+    expect(resized(corner(ink), 39, 40)).toBe(expected);
+  });
+  test('ignores highlights', () => {
+    expect(resized(toggleHighlight(makeBlankDesign(), 's', [at(0, 0)]), 39, 39)).toBe(false);
+  });
+  test('ignores a size that was deleted', () => {
+    const d = corner({ kind: 'none' });
+    d.sizes.push({ ...d.sizes[0], id: 'm', name: 'M' });
+    expect(cutsDrawing(d, { ...d, sizes: [d.sizes[1]] })).toBe(false);
+  });
+});
