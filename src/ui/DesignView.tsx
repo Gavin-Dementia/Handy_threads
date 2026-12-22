@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { constrain, ellipseCells, lineCells, rectCells } from '../core/cells';
-import { canFlip, copyArea, eraseClip, flipClip, pasteClip, type Clip, type Direction, type Layer } from '../core/area';
+import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Clip, type Direction, type Layer } from '../core/area';
 import { buildChart, composeChart, floodCells, type CellPosition } from '../core/chart';
 import { NO_STITCH } from '../core/grid';
 import { applyInk, clearHighlight, clearShape, copyShapeToAll, toggleHighlight, type Ink } from '../core/layers';
@@ -29,7 +29,18 @@ import { YarnPanel } from './YarnPanel';
 
 type Area = [CellPosition, CellPosition];
 /** A copied area following the pointer. `from` is set when moving instead of copying: its top left corner. */
-interface Floating { clip: Clip; from?: CellPosition }
+interface Floating {
+  clip: Clip;
+  from?: CellPosition;
+  /** What it was copied from. */
+  design: Design;
+  sizeId: string;
+}
+const NOTHING_THERE: Record<Layer, string> = {
+  color: '這個範圍沒有線色。',
+  stitch: '這個範圍沒有完整的針法符號。',
+  shape: '這個範圍沒有去掉的針。',
+};
 const cornerOf = ([a, b]: Area): CellPosition => ({ col: Math.min(a.col, b.col), row: Math.min(a.row, b.row) });
 
 interface Props {
@@ -71,7 +82,14 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
   /** The same, because the pointer can lift before the last move has been rendered. */
   const points = useRef<CellPosition[]>([]);
   const [area, setArea] = useState<Area | null>(null);
-  const [floating, setFloating] = useState<Floating | null>(null);
+  /** Why the last action on the selection did nothing. */
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => setNote(null), [area]);
+  const [lifted, setFloating] = useState<Floating | null>(null);
+  // Moving needs the chart it was taken from. A copy can be pasted later on, as long as the yarns are the same.
+  const floating = lifted && lifted.clip.layer === layer && lifted.sizeId === sizeId
+    && (lifted.from ? lifted.design === design : lifted.design.yarns === design.yarns) ? lifted : null;
+  useEffect(() => { if (lifted && !floating) setFloating(null); }, [lifted, floating]);
   const [printing, setPrinting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -107,7 +125,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
   useEffect(() => {
     setArea(null);
     setFloating(null);
-  }, [grid.cols, grid.rows]);
+  }, [grid.cols, grid.rows, sizeId]);
   // What was selected or copied belongs to the mode it was made in.
   useEffect(() => {
     setArea(null);
@@ -173,21 +191,32 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
     start: (at) => track([at]),
     move(at) {
       const old = points.current;
-      if (old.length === 0) track([at]);
-      else if (tool === 'pen' && !floating) track([...old, ...lineCells(old.at(-1)!, at)]);
+      // The stroke was dropped, for example by changing the mode.
+      if (old.length === 0) return;
+      if (tool === 'pen' && !floating) track([...old, ...lineCells(old.at(-1)!, at)]);
       else track([old[0], at]);
     },
     end: finish,
     cancel: () => track([]),
   };
 
-  function flip(direction: Direction) {
-    const corner = cornerOf(area!);
+  /** Copies the selection, or explains why there is nothing to copy. */
+  function takeArea(): Clip | null {
     const clip = copyArea(layer!, chart, ...area!);
-    apply(pasteClip(eraseClip(design, sizeId, clip, corner), sizeId, flipClip(clip, direction), corner));
+    if (clip.items.length > 0) return clip;
+    setNote(NOTHING_THERE[layer!]);
+    return null;
+  }
+  function flip(direction: Direction) {
+    if (!takeArea()) return;
+    const next = flipArea(layer!, design, sizeId, chart, ...area!, direction);
+    setNote(next ? null : '翻轉後會蓋到只框到一部分的麻花。請把整個麻花框進來。');
+    if (next) apply(next);
   }
   function lift(move: boolean) {
-    setFloating({ clip: copyArea(layer!, chart, ...area!), from: move ? cornerOf(area!) : undefined });
+    const clip = takeArea();
+    if (!clip) return;
+    setFloating({ clip, design, sizeId, from: move ? cornerOf(area!) : undefined });
     setArea(null);
   }
 
@@ -309,6 +338,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
             <button onClick={() => setArea(null)}>取消選取</button>
           </div>
         )}
+        {area && note && <p className="warning" role="status">{note}</p>}
         {floating && (
           <div className="toolbar" role="status">
             <span>{floating.from ? '點一下織圖，把選取的部分移到那裡。' : '點一下織圖就會貼上，可以貼很多次。'}</span>
@@ -357,9 +387,9 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
         )}
         <p><span>織片 {layout.cols} 針 × {layout.rows} 行</span>{mode === 'picture' && <>　<span>圖案 {layout.motifCols} 針 × {layout.motifRows} 行</span></>}</p>
         {usedStitches.length > 0 && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
-        {hiddenMode && (mode === 'picture' || mode === 'color') && <p className="hint">{`${hiddenMode} 模式的手動修改還留著，切回 ${hiddenMode} 就會出現。`}</p>}
-        {mode === 'picture' && layout.overflow && <p className="warning">圖案超出織片，超出的部分不會織到。請縮小圖案或調整位置。</p>}
-        {mode === 'picture' && layout.oddMargin && <p className="warning">左右留白相差 1 針，多的一針在右邊。織片寬度加或減 1 針就能對稱。</p>}
+        {hiddenMode && (mode === 'picture' || mode === 'color') && <p className="hint">{`${hiddenMode} 模式的手動修改還留著，到「圖片」切回 ${hiddenMode} 就會出現。`}</p>}
+        {layout.overflow && <p className="warning">圖案超出織片，超出的部分不會織到。請縮小圖案或調整位置。</p>}
+        {layout.oddMargin && <p className="warning">左右留白相差 1 針，多的一針在右邊。織片寬度加或減 1 針就能對稱。</p>}
         {mode === 'color' && floats.length > 0 && (
           <p className="warning">有 {floats.length.toLocaleString('zh-TW')} 處渡線超過 {design.maxFloatCm} cm。在「顯示」勾選「標出渡線」可看位置；可以改用嵌花，或在中間補幾針。</p>
         )}

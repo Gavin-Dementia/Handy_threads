@@ -105,7 +105,7 @@ test('notes that edits of the other mode are kept', async ({ page }) => {
   await drag(page, 10, 10, 40, 10);
   await goTo(page, '圖片');
   await page.getByLabel(/B 大小不變/).check();
-  await expect(page.getByText('A 模式的手動修改還留著，切回 A 就會出現。')).toBeVisible();
+  await expect(page.getByText('A 模式的手動修改還留著，到「圖片」切回 A 就會出現。')).toBeVisible();
 });
 
 test('deleting a yarn keeps the chosen brush colour', async ({ page }) => {

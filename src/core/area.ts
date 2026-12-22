@@ -105,3 +105,22 @@ export function pasteClip(design: Design, sizeId: string, clip: Clip, at: CellPo
 /** Clears exactly what was copied from there, and nothing else. */
 export const eraseClip = (design: Design, sizeId: string, clip: Clip, at: CellPosition): Design =>
   CONTENTS[clip.layer].remove(design, sizeId, clip.items.map((item) => placed(item, at)));
+
+/** Flips an area in place, or returns null when that would overwrite something sticking out of the area. */
+export function flipArea(
+  layer: Layer, design: Design, sizeId: string, chart: ChartParts, a: CellPosition, b: CellPosition, direction: Direction,
+): Design | null {
+  const { read, width } = CONTENTS[layer];
+  const at = { col: Math.min(a.col, b.col), row: Math.min(a.row, b.row) };
+  const clip = copyArea(layer, chart, a, b);
+  const flipped = flipClip(clip, direction);
+  const right = at.col + clip.cols;
+  // Only something wider than one stitch can stick out.
+  const stickingOut = read(chart).filter(({ col, row, mark }) =>
+    row >= at.row && row < at.row + clip.rows
+    && col < right && col + width(mark) > at.col && (col < at.col || col + width(mark) > right));
+  const covered = (item: Item) => stickingOut.some((other) =>
+    other.row === item.row && other.col < item.col + width(item.mark) && other.col + width(other.mark) > item.col);
+  if (stickingOut.length > 0 && flipped.items.some((item) => covered({ ...placed(item, at), mark: item.mark }))) return null;
+  return pasteClip(eraseClip(design, sizeId, clip, at), sizeId, flipped, at);
+}

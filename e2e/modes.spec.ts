@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { chartBox, createProject, goTo, openDisplay, showAs, useTool } from './helpers';
+import { chartBox, createProject, goTo, openDisplay, openProject, showAs, useTool } from './helpers';
 
 const tools = (page: Page) => page.getByRole('group', { name: '工具' }).getByRole('button').allTextContents();
 const actions = (page: Page) => page.getByRole('group', { name: '選取的範圍' });
@@ -129,6 +129,95 @@ test('the display menu closes with Escape or a click elsewhere', async ({ page }
   await click(page, 3, 15);
   await expect(menu).toHaveCount(0);
 });
+
+test('flipping never deletes a partly selected cable, and says why nothing happens', async ({ page }) => {
+  await createBlank(page);
+  await goTo(page, '針法');
+  await cable(page);
+  await click(page, 6, 19);
+  await page.getByRole('button', { name: /^上針（p）/ }).click();
+  await click(page, 2, 19);
+  await useTool(page, '選取');
+  await drag(page, [2, 19], [7, 19]);
+  await actions(page).getByRole('button', { name: '左右翻轉' }).click();
+  await expect(page.getByText(/請把整個麻花框進來/)).toBeVisible();
+  await expect(page.getByText(/用到的針法：.*2\/2 右上交叉針/)).toBeVisible();
+  await drag(page, [7, 19], [8, 19]);
+  await expect(page.getByText(/請把整個麻花框進來/)).toHaveCount(0);
+  await actions(page).getByRole('button', { name: '移動選取' }).click();
+  await expect(page.getByText('這個範圍沒有完整的針法符號。')).toBeVisible();
+});
+
+test('undoing drops what was being moved', async ({ page }) => {
+  await createBlank(page);
+  await goTo(page, '針法');
+  await cable(page);
+  await click(page, 2, 19);
+  await useTool(page, '選取');
+  await drag(page, [1, 19], [7, 19]);
+  await actions(page).getByRole('button', { name: '移動選取' }).click();
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('button', { name: '取消移動' })).toHaveCount(0);
+  await click(page, 10, 10);
+  await expect(page.getByText(/用到的針法：/)).toHaveCount(0);
+});
+
+test('a copy can be pasted again after undo, but not once its yarn is gone', async ({ page }) => {
+  await createBlank(page);
+  await page.getByRole('button', { name: '新增線' }).click();
+  await page.getByRole('group', { name: '要畫的東西' }).getByRole('button').last().click();
+  await click(page, 5, 5);
+  await useTool(page, '選取');
+  await drag(page, [4, 4], [6, 6]);
+  await actions(page).getByRole('button', { name: '複製' }).click();
+  await click(page, 12, 12);
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('button', { name: '結束貼上' })).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('button', { name: '結束貼上' })).toHaveCount(0);
+  await click(page, 12, 12);
+  await expect(page.getByTestId('chart')).toBeVisible();
+});
+
+test('changing the mode in the middle of a stroke stops drawing', async ({ page }) => {
+  await createBlank(page);
+  await useTool(page, '畫筆');
+  await page.mouse.move(...await at(page, 3, 10));
+  await page.mouse.down();
+  await page.mouse.move(...await at(page, 5, 10));
+  await page.getByRole('button', { name: '針法', exact: true }).evaluate((el) => (el as HTMLElement).click());
+  await page.mouse.move(...await at(page, 9, 10), { steps: 3 });
+  await page.mouse.up();
+  await expect(page.getByText(/用到的針法：/)).toHaveCount(0);
+});
+
+test('warns in every mode when the picture no longer fits', async ({ page }) => {
+  await createProject(page);
+  await goTo(page, '上色');
+  await openProject(page);
+  const height = page.getByRole('group', { name: '尺寸 S' }).getByLabel('高');
+  await height.fill('10');
+  await height.press('Enter');
+  await expect(page.getByText(/圖案超出織片/)).toBeVisible();
+});
+
+for (const width of [360, 390, 600, 800]) {
+  test(`the display menu stays inside a ${width} px window with any number of sizes`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await createBlank(page);
+    for (let sizes = 1; sizes <= 4; sizes++) {
+      const menu = (await (await openDisplay(page)).boundingBox())!;
+      const stage = (await page.locator('.stage').boundingBox())!;
+      expect(menu.x, `${sizes} sizes`).toBeGreaterThanOrEqual(stage.x);
+      expect(menu.x + menu.width, `${sizes} sizes`).toBeLessThanOrEqual(stage.x + stage.width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.keyboard.press('Escape');
+      await openProject(page);
+      await page.getByRole('button', { name: '新增尺寸' }).click();
+    }
+  });
+}
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Design } from '../core/types';
 import type { View } from './drawChart';
 
@@ -18,6 +18,20 @@ interface Props {
 export function DisplayMenu({ view, onView, outline, onOutline, children }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // Under the button, but pushed left when it would stick out of the toolbar.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const button = root.current!.getBoundingClientRect();
+      const toolbar = root.current!.parentElement!.getBoundingClientRect();
+      const { style, offsetWidth } = panel.current!;
+      style.left = `${Math.max(toolbar.left, Math.min(button.left, toolbar.right - offsetWidth)) - button.left}px`;
+    };
+    place();
+    addEventListener('resize', place);
+    return () => removeEventListener('resize', place);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const press = (e: PointerEvent) => { if (!root.current!.contains(e.target as Node)) setOpen(false); };
@@ -34,7 +48,7 @@ export function DisplayMenu({ view, onView, outline, onOutline, children }: Prop
     <div className="menu" ref={root}>
       <button aria-expanded={open} onClick={() => setOpen(!open)}>顯示：{VIEWS.find(([id]) => id === view)![1]} {open ? '▲' : '▼'}</button>
       {open && (
-        <div className="panel menu-panel" role="group" aria-label="顯示設定">
+        <div className="panel menu-panel" ref={panel} role="group" aria-label="顯示設定">
           <div className="segmented" role="group" aria-label="顯示方式">
             {VIEWS.map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => onView(id)}>{label}</button>)}
           </div>

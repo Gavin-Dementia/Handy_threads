@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { canFlip, copyArea, eraseClip, flipClip, pasteClip, type Direction, type Layer } from './area';
+import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Direction, type Layer } from './area';
 import { buildChart, type CellPosition } from './chart';
 import { NO_STITCH } from './grid';
 import { applyInk } from './layers';
@@ -18,10 +18,8 @@ const move = (layer: Layer, d: Design, a: CellPosition, b: CellPosition, to: Cel
   const clip = copy(layer, d, a, b);
   return pasteClip(eraseClip(d, 's', clip, a), 's', clip, to);
 };
-const flip = (layer: Layer, d: Design, a: CellPosition, b: CellPosition, direction: Direction) => {
-  const clip = copy(layer, d, a, b);
-  return pasteClip(eraseClip(d, 's', clip, a), 's', flipClip(clip, direction), a);
-};
+const flip = (layer: Layer, d: Design, a: CellPosition, b: CellPosition, direction: Direction) =>
+  flipArea(layer, d, 's', chart(d), a, b, direction)!;
 const blank = makeBlankDesign();
 /** One of everything around row 5. */
 const mixed = () => cut(put(paint(blank, c(5, 5)), 'c22l', c(6, 5)), c(12, 5));
@@ -67,6 +65,12 @@ describe('stitches', () => {
   test('change to their mirror image when flipped sideways', () => {
     const d = flip('stitch', put(put(blank, 'c22l', c(1, 5)), 'purl', c(6, 5)), c(0, 5), c(9, 5), 'horizontal');
     expect(chart(d).stitches).toEqual([{ col: 3, row: 5, id: 'purl' }, { col: 5, row: 5, id: 'c22r' }]);
+  });
+  test('are not flipped onto a cable that is only partly selected', () => {
+    const d = put(put(blank, 'c22l', c(6, 5)), 'purl', c(2, 5));
+    expect(flip('stitch', d, c(2, 5), c(7, 5), 'horizontal')).toBeNull();
+    // Nothing lands on it here, so it simply stays
+    expect(chart(flip('stitch', put(d, 'purl', c(5, 5)), c(4, 5), c(6, 5), 'horizontal')).stitches).toContainEqual({ col: 6, row: 5, id: 'c22l' });
   });
   test('cannot be turned upside down', () => {
     expect(canFlip('stitch', 'vertical')).toBe(false);
