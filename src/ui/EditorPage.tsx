@@ -5,6 +5,7 @@ import { DesignView } from './DesignView';
 import { downloadProject } from './download';
 import { editorReducer, initialState } from './editorState';
 import { KnitPage } from './KnitPage';
+import { t } from './language';
 import { usePhone } from './usePhone';
 import { useSidebars } from './sidebars';
 import { useAutosave } from './useAutosave';
@@ -32,6 +33,8 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   const [centred, setCentred] = useState(false);
   const [views, setViews] = useState(DEFAULT_VIEWS);
   const [bars, toggleBar] = useSidebars();
+  /** Where the menus of the design view go. */
+  const [menus, setMenus] = useState<HTMLElement | null>(null);
   const designing = page !== 'knit';
   useEffect(() => {
     if (!designing) return;
@@ -50,8 +53,8 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
 
   const tabs = (
     <div className="segmented pages" role="group" aria-label="模式">
-      {MODES.map(([id, label]) => <button key={id} aria-pressed={page === id} onClick={() => setPage(id)}>{label}</button>)}
-      <button aria-pressed={page === 'knit'} onClick={() => setPage('knit')}>照著織</button>
+      {MODES.map(([id, label]) => <button key={id} aria-pressed={page === id} onClick={() => setPage(id)}>{t(label)}</button>)}
+      <button aria-pressed={page === 'knit'} onClick={() => setPage('knit')}>{t('照著織')}</button>
     </div>
   );
 
@@ -60,6 +63,7 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
       <header className="top">
         <a href="#">← 作品</a>
         <h1>{project.name}</h1>
+        <div className="top-menus" ref={setMenus} />
         <span role="status">{STATUS[status]}</span>
         {designing && (
           <div className="bar-switches">
@@ -93,6 +97,7 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
           sizeId={sizeId}
           onSize={setSizeId}
           tabs={tabs}
+          menus={menus}
           bars={bars}
           mode={page}
           view={views[page]}

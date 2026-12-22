@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Platform, ProjectSummary } from '../platform/types';
+import { Section } from './Section';
 
 export function OtherProjects({ platform, currentId }: { platform: Platform; currentId: string }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -10,8 +11,9 @@ export function OtherProjects({ platform, currentId }: { platform: Platform; cur
   if (others.length === 0) return null;
   return (
     <nav aria-label="其他作品">
-      <h2>其他作品</h2>
-      {others.map((p) => <a key={p.id} href={`#p/${p.id}`}>{p.name}</a>)}
+      <Section id="others" title="其他作品">
+        {others.map((p) => <a key={p.id} href={`#p/${p.id}`}>{p.name}</a>)}
+      </Section>
     </nav>
   );
 }

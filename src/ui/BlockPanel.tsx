@@ -6,6 +6,8 @@ import { MAX_COLS, MAX_ROWS } from '../core/gauge';
 import { centrePlacement, copyLayout, deleteBlock, movePlacement, placeVersion, sizesWithBlocks, timesPlaced } from '../core/placing';
 import type { Block, Design, PictureColor, Placement, RgbaImage, Version } from '../core/types';
 import { newId } from '../platform/id';
+import { t } from './language';
+import { Section } from './Section';
 import { BlockIcon } from './BlockIcon';
 import type { Question } from './editorState';
 import { TextField } from './fields';
@@ -53,8 +55,7 @@ export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImpor
 
   return (
     <>
-      <section className="panel" aria-label="圖塊清單">
-        <h2>圖塊</h2>
+      <Section id="blocks" label="圖塊清單" title="圖塊">
         <div className="actions"><button className="primary" onClick={onImport}>匯入圖片</button></div>
         {design.blocks.length === 0 && <p className="hint">還沒有圖塊。匯入一張圖片，或用「框選」把織圖的一部分存成圖塊。</p>}
         <ul className="blocks">
@@ -87,7 +88,7 @@ export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImpor
             <p className="hint">把這個尺寸的圖塊照比例放到其他尺寸。</p>
           </>
         )}
-      </section>
+      </Section>
       {chosen && found && (
         <Chosen
           key={`${chosen.id} ${chosen.versionId} ${found.version.cols}`} design={design} sizeId={sizeId} placement={chosen} block={found.block} version={found.version}
@@ -113,8 +114,7 @@ function Chosen({ design, sizeId, placement, block, version, onChange, withPictu
   const rename = (name: string) => onChange({ ...design, blocks: design.blocks.map((b) => (b === block ? { ...b, name } : b)) });
 
   return (
-    <section className="panel" aria-label="選到的圖塊">
-      <h2>選到的：{block.name}</h2>
+    <Section id="chosen" label="選到的圖塊" title={t('選到的：{name}', { name: block.name })}>
       <TextField label="圖塊名稱" value={block.name} onCommit={rename} />
       <p>{sizeName(design, version)}，織片上 {shown.cols} 針 × {shown.rows} 行</p>
       <div className="fields">
@@ -124,7 +124,7 @@ function Chosen({ design, sizeId, placement, block, version, onChange, withPictu
       <button onClick={() => onChange(centrePlacement(design, sizeId, placement.id))}>水平置中</button>
       {Math.abs(left - placement.right) === 1 && <p className="hint">左右留白相差 1 針。織片寬度加或減 1 針就能對稱。</p>}
       {picture && <Reconvert key={JSON.stringify(block.colors)} design={design} block={block} version={version} dataUrl={picture.dataUrl} aspect={picture.aspect} withPicture={withPicture} busy={busy} />}
-    </section>
+    </Section>
   );
 }
 
@@ -152,8 +152,7 @@ function Reconvert({ design, block, version, dataUrl, aspect, withPicture, busy 
     return change({ ...d, yarns: settled.yarns }, settled.colors);
   };
   return (
-    <>
-      <h3>重新轉換</h3>
+    <Section id="reconvert" title="重新轉換">
       <p className="hint">用現在的密度，從原圖重做。顏色也可以重新選。</p>
       <div className="fields">
         <NumberField label="寬度" suffix="針" value={cols} validate={(v) => ((Number.isInteger(v) && v <= MAX_COLS ? null : `請輸入 1 到 ${MAX_COLS} 的整數`) ?? (rowsForCols(v, aspect, design.gauge) > MAX_ROWS ? `會超過 ${MAX_ROWS} 行` : null))} onCommit={setCols} />
@@ -165,7 +164,7 @@ function Reconvert({ design, block, version, dataUrl, aspect, withPicture, busy 
         <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => reconvert(next, version.id, image, cols, clean, chosen)), (d) => (findVersion(d.blocks, version.id)?.version.edited ? 'reconvert' : undefined))}>重新轉換這個大小</button>
         <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => addVersion(next, block.id, image, cols, clean, newId(), chosen)))}>另外轉成自訂大小</button>
       </div>
-    </>
+    </Section>
   );
 }
 
@@ -175,13 +174,12 @@ function Colors({ design, withPicture, busy }: Pick<Props, 'design' | 'withPictu
   if (!canRecolor(design)) return null;
   const [block] = design.blocks;
   return (
-    <section className="panel" aria-label="重新選色">
-      <h2>線色</h2>
+    <Section id="recolor" label="重新選色" title="線色">
       <p className="hint">從圖片重新挑選線色，會換掉現在的線。開始修改格子或加入別的圖塊後，就不能再用。</p>
       <div className="auto-colors">
         <NumberField label="色數（1–12）" value={count} validate={(v) => (Number.isInteger(v) && v <= MAX_PICTURE_COLORS ? null : '請輸入 1 到 12 的整數')} onCommit={setCount} />
         <button disabled={busy} onClick={() => withPicture(block.pictureId!, (d, image) => { const { yarns, colors } = colorsFromImage(image, count); return recolor(d, image, yarns, colors); })}>重新自動選色</button>
       </div>
-    </section>
+    </Section>
   );
 }

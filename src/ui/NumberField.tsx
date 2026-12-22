@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react';
+import { useId } from 'react';
+import { useFieldText } from './useFieldText';
 
 type Rule = 'positive' | 'nonNegative' | 'any';
 
@@ -24,8 +25,7 @@ const show = (value: number | null) => (value === null ? '' : String(Math.round(
 /** Commits on blur or Enter, so half-typed numbers never reach the chart. */
 export function NumberField({ label, value, onCommit, onClear, rule = 'positive', validate, suffix }: Props) {
   const id = useId();
-  const [text, setText] = useState(show(value));
-  useEffect(() => setText(show(value)), [value]);
+  const [text, setText] = useFieldText(show(value));
 
   const clean = text.normalize('NFKC').trim();
   const parsed = /^-?\d+(\.\d+)?$/.test(clean) ? Number(clean) : null;

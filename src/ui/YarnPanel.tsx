@@ -1,6 +1,8 @@
 import { removeYarn } from '../core/chart';
 import type { Design, Grid, Yarn } from '../core/types';
 import { estimateYarn } from '../core/yarn';
+import { t } from './language';
+import { Section } from './Section';
 import { ColorField, TextField } from './fields';
 import { newYarns, SYMBOLS } from './image';
 import { NumberField } from './NumberField';
@@ -27,8 +29,7 @@ export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChang
 
   return (
     <>
-      <section className="panel">
-        <h2>線色與用量{sizeName && `（尺寸 ${sizeName}）`}</h2>
+      <Section id="yarns" label="線色與用量" title={sizeName ? t('線色與用量（尺寸 {name}）', { name: sizeName }) : '線色與用量'}>
         {yarns.map((yarn, i) => {
           const e = estimates.find((x) => x.yarnIndex === i);
           return (
@@ -76,10 +77,9 @@ export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChang
         <p className="hint">
           改線色只會換顏色，不會動到格子。新增的線可以用畫筆畫上去；想讓圖片也用到，到「圖片」模式點選圖塊，用「重新轉換」選擇。
         </p>
-      </section>
+      </Section>
 
-      <section className="panel">
-        <h2>配色方式</h2>
+      <Section id="technique" label="配色方式設定" title="配色方式">
         <div role="group" aria-label="配色方式" className="segmented">
           <button aria-pressed={design.technique === 'stranded'} onClick={() => onChange({ ...design, technique: 'stranded' })}>渡線</button>
           <button aria-pressed={design.technique === 'intarsia'} onClick={() => onChange({ ...design, technique: 'intarsia' })}>嵌花</button>
@@ -91,7 +91,7 @@ export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChang
           <NumberField label="每針用線（實測）" suffix="cm" value={design.stitchLengthCm} onCommit={(v) => onChange({ ...design, stitchLengthCm: v })} onClear={() => onChange({ ...design, stitchLengthCm: null })} />
         </div>
         <p className="hint">拆下樣片的一行，量線長再除以針數，就是每針用線。沒填時以針寬的 3 倍粗估。用量已含 10% 備用。</p>
-      </section>
+      </Section>
     </>
   );
 }

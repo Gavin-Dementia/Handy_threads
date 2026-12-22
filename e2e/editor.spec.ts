@@ -110,6 +110,7 @@ test('a new gauge keeps the drawing, and asks when it would cut something off', 
   await gauge.press('Enter');
   const question = page.getByRole('alertdialog', { name: '會切掉畫過的部分' });
   await question.getByRole('button', { name: '取消' }).click();
+  await openProject(page);
   await expect(gauge).toHaveValue('24');
   expect(await count()).toBe(edited);
 
@@ -117,6 +118,7 @@ test('a new gauge keeps the drawing, and asks when it would cut something off', 
   await gauge.press('Enter');
   await question.getByRole('button', { name: '切掉' }).click();
   await expect(page.getByText('織片 56 針 × 112 行')).toBeVisible();
+  await openProject(page);
   await page.getByRole('button', { name: '還原上一版' }).click();
   await expect(page.getByText('織片 96 針 × 112 行')).toBeVisible();
   expect(await count()).toBe(edited);

@@ -40,10 +40,12 @@ test('asks before cutting off a drawn row', async ({ page }) => {
   const question = page.getByRole('alertdialog', { name: '會切掉畫過的部分' });
   await question.getByRole('button', { name: '取消' }).click();
   await expect(page.getByText('織片 40 針 × 40 行')).toBeVisible();
+  await openProject(page);
   await expect(page.getByRole('group', { name: '尺寸 1', exact: true }).getByLabel('行數')).toHaveValue('40');
   await setRows(page, 30);
   await question.getByRole('button', { name: '切掉' }).click();
   await expect(page.getByText('織片 40 針 × 30 行')).toBeVisible();
+  await openProject(page);
   await page.getByRole('button', { name: '還原上一版' }).click();
   await expect(page.getByText(/^1 針，約/)).toBeVisible();
 });

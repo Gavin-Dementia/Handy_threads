@@ -338,7 +338,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
         onScroll={scrolled}
       >
         <div
-          className={`chart-room ${dragging ? 'dragging' : brush ? 'painting' : scrollable ? 'draggable' : ''}`}
+          className={`chart-room ${roam ? 'roaming ' : ''}${dragging ? 'dragging' : brush ? 'painting' : scrollable ? 'draggable' : ''}`}
           style={roam ? { width: total.width + 2 * pad.x, height: total.height + 2 * pad.y, padding: `${pad.y}px ${pad.x}px` } : undefined}
           // The middle button would start the browser's own scrolling.
           onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
@@ -348,6 +348,11 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
           onPointerCancel={up}
         >
           <div ref={space} className="chart-space" style={{ width: total.width, height: total.height }}>
+            {roam && (
+              <div className="guides" aria-hidden="true">
+                {[[0, 0], [100, 0], [0, 100], [100, 100]].map(([x, y]) => <i key={`${x} ${y}`} style={{ left: `${x}%`, top: `${y}%` }} />)}
+              </div>
+            )}
             <canvas ref={canvas} data-testid="chart" />
           </div>
         </div>

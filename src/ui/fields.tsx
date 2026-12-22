@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { Rgb } from '../core/types';
+import { useFieldText } from './useFieldText';
 
 /** A text field that commits when left, so one rename is one undo step. */
 export function TextField({ label, value, onCommit }: { label: string; value: string; onCommit(v: string): void }) {
   const id = useId();
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  const [text, setText] = useFieldText(value);
   const commit = () => {
     const next = text.trim();
     if (next && next !== value) onCommit(next);

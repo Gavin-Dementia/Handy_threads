@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { at, CIRCLE, createBlank, createProject, drawImage, goTo, openProject, readRow, useTool } from './helpers';
+import { at, CIRCLE, closeMenu, createBlank, createProject, drawImage, goTo, openFabric, openProject, readRow, useTool } from './helpers';
 
 const RED = `ctx.fillStyle='#c00';ctx.fillRect(0,0,w,h);`;
 const list = (page: Page) => page.getByRole('region', { name: '圖塊清單' });
@@ -105,7 +105,7 @@ test('a block left outside a smaller fabric can be found again', async ({ page }
   await setField(page, '針數', 10);
   await page.getByRole('button', { name: '切掉' }).click();
   await expect(page.getByText(/有圖塊超出織片/)).toBeVisible();
-  await page.locator('details.whole > summary').click();
+  await closeMenu(page);
   await page.getByRole('button', { name: '移動畫面' }).click();
   await useTool(page, '選圖塊');
   await click(page, 1, 1, 10, 20);
@@ -120,7 +120,9 @@ test('the fabric can be resized while a block is edited, which goes on', async (
   await withBlock(page);
   await list(page).getByRole('button', { name: '放上 圖塊 1' }).click();
   await act(page, '編輯圖塊');
+  await openFabric(page);
   await setField(page, '織片寬', 26);
+  await closeMenu(page);
   await expect(page.getByText('織片 26 針 × 20 行')).toBeVisible();
   await expect(page.getByText('圖塊 3 針 × 2 行')).toBeVisible();
   await expect(page.getByText(/^正在編輯/)).toBeVisible();

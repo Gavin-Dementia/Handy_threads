@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { findVersion, mirrorPlacement, placementAt, shownSize, topLeft } from '../core/blocks';
 import { constrain, ellipseCells, lineCells, rectCells } from '../core/cells';
 import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Clip, type Direction, type Layer } from '../core/area';
@@ -23,11 +24,14 @@ import type { EditorAction, EditorState, Question } from './editorState';
 import { chartToPng } from './exportChart';
 import { toHex } from './fields';
 import { Icon } from './icons';
+import { t } from './language';
+import { Menu } from './Menu';
 import { importPicture, loadImage } from './image';
 import { FabricSize } from './FabricSize';
 import { ImageImport } from './ImageImport';
 import { LAYERS, TOOLS, type Mode, type Tool, type Workspace } from './modes';
 import { PrintView } from './PrintView';
+import { Section } from './Section';
 import type { Sidebars } from './sidebars';
 import { StitchIcon, StitchPicker } from './StitchPicker';
 import { SymbolPanel } from './SymbolPanel';
@@ -75,13 +79,15 @@ interface Props {
   onSize(id: string): void;
   /** Shares its line with what belongs to the whole view. */
   tabs: ReactNode;
+  /** The place beside the project's name. */
+  menus: HTMLElement | null;
   bars: Sidebars;
   mode: Mode;
   view: View;
   onView(view: View): void;
 }
 
-export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, bars, mode, view, onView }: Props) {
+export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, menus, bars, mode, view, onView }: Props) {
   const { project, past, future, pending, refused } = state;
   const { design } = project;
   const fabric = useChart(design, sizeId);
@@ -400,6 +406,23 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, ba
 
   return (
     <>
+      {menus && createPortal(
+        <>
+          <WholeProject
+            id={project.id} name={project.name} design={design} platform={platform} closed={pending !== null}
+            onRename={(name) => dispatch({ type: 'rename', name })} onChange={apply}
+          >
+            <button onClick={() => void exportPng()}>匯出 PNG</button>
+            <button onClick={() => { setExportFailed(false); setPrinting(true); }} disabled={printing}>列印</button>
+            <button disabled={startOver(design) === design} onClick={() => apply(startOver(design), 'restart')}>從頭開始</button>
+            {project.previousDesign && <button onClick={() => dispatch({ type: 'restorePrevious' })}>還原上一版</button>}
+          </WholeProject>
+          <Menu button={t('織片 {cols} 針 × {rows} 行', { cols, rows })} label={t('織片設定')} closed={pending !== null}>
+            <FabricSize design={design} size={size} onChange={apply} cols={cols} rows={rows} />
+          </Menu>
+        </>,
+        menus,
+      )}
       <div className="toolbar mode-bar">
         {tabs}
         <div className="labelled">
@@ -447,8 +470,94 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, ba
       <div className={`design${bars.left ? '' : ' no-left'}${bars.right ? '' : ' no-right'}`}>
         <div className="segmented tools" role="group" aria-label="工具">
           {TOOLS[workspace].map(([id, label]) => (
-            <button key={id} aria-pressed={tool === id} onClick={() => chooseTool(id)}><Icon name={id} />{label}</button>
+            <button key={id} aria-pressed={tool === id} onClick={() => chooseTool(id)}><Icon name={id} />{t(label)}</button>
           ))}
+        </div>
+        {/* What can be done with the thing in hand. Always as wide, so that the chart never moves. */}
+        <div className="options">
+          {editing && (
+            <div className="editing" role="status">
+              <span>正在編輯：{editing.block.name}</span>
+              <button className="primary" onClick={() => setEdited(null)}>完成</button>
+            </div>
+          )}
+          {area && layer && (
+            <div className="toolbar" role="group" aria-label="選取的範圍">
+              <button onClick={() => lift(false)}>複製</button>
+              <button onClick={() => lift(true)}>移動選取</button>
+              <button onClick={() => flip('horizontal')}>左右翻轉</button>
+              {canFlip(layer, 'vertical') && <button onClick={() => flip('vertical')}>上下翻轉</button>}
+              {layer !== 'shape' && !editing && (
+                <button onClick={() => { apply(toggleHighlight(design, sizeId, rectCells(...area, true))); setArea(null); }}>高亮這塊</button>
+              )}
+              <button title="Delete" onClick={deleteSelected}>刪除內容</button>
+              <button title="Esc" onClick={() => setArea(null)}>取消選取</button>
+            </div>
+          )}
+          {area && workspace === 'picture' && (
+            <div className="toolbar" role="group" aria-label="框選的範圍">
+              <button onClick={saveFrame}>另存成圖塊</button>
+              <button onClick={() => setArea(null)}>取消選取</button>
+            </div>
+          )}
+          {chosen && (
+            <div className="toolbar" role="group" aria-label="圖塊操作">
+              <button onClick={() => { setEdited({ versionId: chosen.versionId, sizeId }); setTool('pen'); }}>編輯圖塊</button>
+              <button onClick={() => { const id = newId(); apply(copyPlacement(design, sizeId, chosen.id, id)); setChosenId(id); }}>複製</button>
+              <button onClick={() => update((p) => mirrorPlacement(p, 'horizontal'))}>左右鏡像</button>
+              <button onClick={() => update((p) => mirrorPlacement(p, 'vertical'))}>上下鏡像</button>
+              <button onClick={() => apply(turnShown(design, sizeId, chosen.id))}>轉 90°</button>
+              <button disabled={placed.at(-1) === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, 1))}>上移一層</button>
+              <button disabled={placed[0] === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, -1))}>下移一層</button>
+              <button disabled={timesPlaced(design, chosen.versionId) < 2} onClick={() => apply(detachPlacement(design, sizeId, chosen.id, { block: newId(), version: newId() }))}>變成獨立圖塊</button>
+              <button title="Delete" onClick={deleteSelected}>移除</button>
+            </div>
+          )}
+          {workspace === 'picture' && !chosen && !area && (
+            <span className="hint">用「選圖塊」點一下圖塊來選取，按住可以拖曳。用「框選」可以把一部分存成新的圖塊。</span>
+          )}
+          {floating && (
+            <div className="toolbar" role="status">
+              <span>{floating.from ? '點一下織圖，把選取的部分移到那裡。' : '點一下織圖就會貼上，可以貼很多次。'}</span>
+              <button onClick={() => setFloating(null)}>{floating.from ? '取消移動' : '結束貼上'}</button>
+            </div>
+          )}
+          {layer && !area && !floating && (
+            <div className="toolbar" role="group" aria-label="要畫的東西">
+              {layer === 'color' && design.yarns.map((y, i) => (
+                <button
+                  key={y.id} className="swatch" aria-label={`用 ${y.name} 作畫`} title={y.name} aria-pressed={yarnId !== null && i === yarnIndex}
+                  style={{ background: toHex(y.color) }} onClick={() => { setYarnId(y.id); startDrawing(); }}
+                />
+              ))}
+              {layer === 'color' && (
+                <button
+                  aria-pressed={yarnId === null} title={editing ? '看得到下面的圖塊或底色' : '去掉在「上色」畫的顏色，露出圖塊或底色'}
+                  onClick={() => { setYarnId(null); startDrawing(); }}
+                >
+                  {editing ? '透明' : '擦掉'}
+                </button>
+              )}
+              {mode === 'stitch' && (
+                <span className="labelled">
+                  正在畫：{chosenStitch ? <><StitchIcon stitch={chosenStitch} set={design.symbolSet} />{chosenStitch.name}</> : '清除符號'}
+                </span>
+              )}
+              {mode === 'shape' && (
+                <>
+                  <button aria-pressed={cutting} onClick={() => { setCutting(true); startDrawing(); }}>去掉針</button>
+                  <button aria-pressed={!cutting} onClick={() => { setCutting(false); startDrawing(); }}>恢復針</button>
+                </>
+              )}
+              <label className="check"><input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />左右對稱</label>
+              {(tool === 'rect' || tool === 'ellipse') && (
+                <>
+                  <label className="check"><input type="checkbox" checked={hollow} onChange={(e) => setHollow(e.target.checked)} />空心</label>
+                  <label className="check"><input type="checkbox" checked={square} onChange={(e) => setSquare(e.target.checked)} />等比例</label>
+                </>
+              )}
+            </div>
+          )}
         </div>
         <main className="stage">
           {pending && (
@@ -482,93 +591,6 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, ba
               onDone={(failure) => { setPrinting(false); setExportFailed(failure); }}
             />
           )}
-          {/* What can be done with the thing in hand. Always one line, so that the chart never moves. */}
-          <div className="options">
-            {area && layer && (
-              <div className="toolbar options-group" role="group" aria-label="選取的範圍">
-                <button onClick={() => lift(false)}>複製</button>
-                <button onClick={() => lift(true)}>移動選取</button>
-                <button onClick={() => flip('horizontal')}>左右翻轉</button>
-                {canFlip(layer, 'vertical') && <button onClick={() => flip('vertical')}>上下翻轉</button>}
-                {layer !== 'shape' && !editing && (
-                  <button onClick={() => { apply(toggleHighlight(design, sizeId, rectCells(...area, true))); setArea(null); }}>高亮這塊</button>
-                )}
-                <button title="Delete" onClick={deleteSelected}>刪除內容</button>
-                <button title="Esc" onClick={() => setArea(null)}>取消選取</button>
-              </div>
-            )}
-            {area && workspace === 'picture' && (
-              <div className="toolbar options-group" role="group" aria-label="框選的範圍">
-                <button onClick={saveFrame}>另存成圖塊</button>
-                <button onClick={() => setArea(null)}>取消選取</button>
-              </div>
-            )}
-            {chosen && (
-              <div className="toolbar options-group" role="group" aria-label="圖塊操作">
-                <button onClick={() => { setEdited({ versionId: chosen.versionId, sizeId }); setTool('pen'); }}>編輯圖塊</button>
-                <button onClick={() => { const id = newId(); apply(copyPlacement(design, sizeId, chosen.id, id)); setChosenId(id); }}>複製</button>
-                <button onClick={() => update((p) => mirrorPlacement(p, 'horizontal'))}>左右鏡像</button>
-                <button onClick={() => update((p) => mirrorPlacement(p, 'vertical'))}>上下鏡像</button>
-                <button onClick={() => apply(turnShown(design, sizeId, chosen.id))}>轉 90°</button>
-                <button disabled={placed.at(-1) === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, 1))}>上移一層</button>
-                <button disabled={placed[0] === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, -1))}>下移一層</button>
-                <button disabled={timesPlaced(design, chosen.versionId) < 2} onClick={() => apply(detachPlacement(design, sizeId, chosen.id, { block: newId(), version: newId() }))}>變成獨立圖塊</button>
-                <button title="Delete" onClick={deleteSelected}>移除</button>
-              </div>
-            )}
-            {workspace === 'picture' && !chosen && !area && (
-              <span className="hint">用「選圖塊」點一下圖塊來選取，按住可以拖曳。用「框選」可以把一部分存成新的圖塊。</span>
-            )}
-            {floating && (
-              <div className="toolbar options-group" role="status">
-                <span>{floating.from ? '點一下織圖，把選取的部分移到那裡。' : '點一下織圖就會貼上，可以貼很多次。'}</span>
-                <button onClick={() => setFloating(null)}>{floating.from ? '取消移動' : '結束貼上'}</button>
-              </div>
-            )}
-            {layer && !area && !floating && (
-              <div className="toolbar options-group" role="group" aria-label="要畫的東西">
-                {layer === 'color' && design.yarns.map((y, i) => (
-                  <button
-                    key={y.id} className="swatch" aria-label={`用 ${y.name} 作畫`} title={y.name} aria-pressed={yarnId !== null && i === yarnIndex}
-                    style={{ background: toHex(y.color) }} onClick={() => { setYarnId(y.id); startDrawing(); }}
-                  />
-                ))}
-                {layer === 'color' && (
-                  <button
-                    aria-pressed={yarnId === null} title={editing ? '看得到下面的圖塊或底色' : '去掉在「上色」畫的顏色，露出圖塊或底色'}
-                    onClick={() => { setYarnId(null); startDrawing(); }}
-                  >
-                    {editing ? '透明' : '擦掉'}
-                  </button>
-                )}
-                {mode === 'stitch' && (
-                  <span className="labelled">
-                    正在畫：{chosenStitch ? <><StitchIcon stitch={chosenStitch} set={design.symbolSet} />{chosenStitch.name}</> : '清除符號'}
-                  </span>
-                )}
-                {mode === 'shape' && (
-                  <>
-                    <button aria-pressed={cutting} onClick={() => { setCutting(true); startDrawing(); }}>去掉針</button>
-                    <button aria-pressed={!cutting} onClick={() => { setCutting(false); startDrawing(); }}>恢復針</button>
-                  </>
-                )}
-                <label className="check"><input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />左右對稱</label>
-                {(tool === 'rect' || tool === 'ellipse') && (
-                  <>
-                    <label className="check"><input type="checkbox" checked={hollow} onChange={(e) => setHollow(e.target.checked)} />空心</label>
-                    <label className="check"><input type="checkbox" checked={square} onChange={(e) => setSquare(e.target.checked)} />等比例</label>
-                  </>
-                )}
-              </div>
-            )}
-            {editing && (
-              <div className="editing" role="status">
-                <span>正在編輯：{editing.block.name}</span>
-                <button className="primary" onClick={() => setEdited(null)}>完成</button>
-              </div>
-            )}
-          </div>
-
           <div className="canvas-area">
             <ChartCanvas
               grid={shown.grid} stitches={shown.stitches} highlight={shown.highlight} design={design} view={view} symbols={symbols} zoom={zoom} onZoom={changeZoom}
@@ -591,12 +613,12 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, ba
               />
             )}
             {editing && (
-              <section className="panel" aria-label="編輯說明">
-                <h2>編輯圖塊</h2>
+              <Section id="editing" label="編輯說明" title="編輯中的圖塊">
+                <p>圖塊 {grid.cols} 針 × {grid.rows} 行</p>
                 <p>{editing.block.name} {versionName(design, editing.version)}，會影響 {timesPlaced(design, editing.version.id)} 個</p>
                 <p className="hint">這裡只有這個圖塊。改完後，每個尺寸上同一個大小的「{editing.block.name}」都會一起變，鏡像和旋轉過的也一樣。</p>
                 <p className="hint">灰白格是透明的，看得到下面的圖塊或底色。用「透明」可以把格子擦掉。只想改織片上的一處時，按「完成」，再到「上色」畫。</p>
-              </section>
+              </Section>
             )}
             {mode === 'color' && <YarnPanel design={design} grid={fabric.grid} sizeName={size.name} otherShortages={otherShortages} onChange={apply} />}
             {mode === 'stitch' && (
@@ -610,42 +632,30 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, ba
               </>
             )}
             {mode === 'shape' && (
-              <section className="panel" aria-label="外形設定">
-                <h2>外形</h2>
+              <Section id="shape" label="外形設定" title="外形">
                 <p className="hint">用「去掉針」畫出領口、袖襱或斜邊。針數、用線量和每行說明會跟著變。外形屬於目前的尺寸 {size.name}。</p>
                 <div className="actions">
                   {design.sizes.length > 1 && <button disabled={!shaped} onClick={() => apply(copyShapeToAll(design, sizeId))}>外形套用到其他尺寸</button>}
                 </div>
-              </section>
+              </Section>
             )}
           </div>
-          <section className="panel about" aria-label="織片">
-            {editing && <p>圖塊 {grid.cols} 針 × {grid.rows} 行</p>}
-            <FabricSize design={design} size={size} cols={cols} rows={rows} onChange={apply} />
+          <div className="notes">
+            {!editing && sticksOut(design, sizeId) && <p className="warning">有圖塊超出織片，超出的部分不會織到。到「圖片」模式可以移動它。</p>}
+            {mode === 'color' && floats.length > 0 && (
+              <p className="warning">有 {floats.length.toLocaleString('zh-TW')} 處渡線超過 {design.maxFloatCm} cm。在「顯示」勾選「標出渡線」可看位置；可以改用嵌花，或在中間補幾針。</p>
+            )}
             {design.outline === 'picked' && !editing && !fabric.highlight && (
               <p className="hint">還沒有選要描邊的部分。在「上色」或「針法」用「高亮」點一個色塊，或用「選取」框一塊再按「高亮這塊」。</p>
             )}
             {fabric.highlight && !editing && <div className="toolbar"><button onClick={() => apply(clearHighlight(design, sizeId))}>清除高亮</button></div>}
             {usedStitches.length > 0 && !editing && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
-            {!editing && sticksOut(design, sizeId) && <p className="warning">有圖塊超出織片，超出的部分不會織到。到「圖片」模式可以移動它。</p>}
             {remind && !editing && (
               <p className="hint">
                 {clashes.length === 0 ? '沒有找到針法和換色互相影響的地方。' : `橘色標出 ${clashes.length.toLocaleString('zh-TW')} 處：上針的正面會露出下面一行的顏色，麻花跨到兩種顏色時顏色會跟著交叉。想要這種效果就不用改。`}
               </p>
             )}
-            {mode === 'color' && floats.length > 0 && (
-              <p className="warning">有 {floats.length.toLocaleString('zh-TW')} 處渡線超過 {design.maxFloatCm} cm。在「顯示」勾選「標出渡線」可看位置；可以改用嵌花，或在中間補幾針。</p>
-            )}
-          </section>
-          <WholeProject
-            id={project.id} name={project.name} design={design} platform={platform}
-            onRename={(name) => dispatch({ type: 'rename', name })} onChange={apply}
-          >
-            <button onClick={() => void exportPng()}>匯出 PNG</button>
-            <button onClick={() => { setExportFailed(false); setPrinting(true); }} disabled={printing}>列印</button>
-            <button disabled={startOver(design) === design} onClick={() => apply(startOver(design), 'restart')}>從頭開始</button>
-            {project.previousDesign && <button onClick={() => dispatch({ type: 'restorePrevious' })}>還原上一版</button>}
-          </WholeProject>
+          </div>
         </aside>
       </div>
     </>

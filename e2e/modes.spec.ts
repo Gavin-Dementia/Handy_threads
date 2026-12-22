@@ -224,10 +224,12 @@ test('clearing takes away what this mode drew on this size; starting over emptie
   const question = page.getByRole('alertdialog', { name: '從頭開始' });
   await question.getByRole('button', { name: '取消' }).click();
   await expect(page.getByText('用到的針法：上針')).toBeVisible();
+  await openProject(page);
   await page.getByRole('button', { name: '從頭開始' }).click();
   await question.getByRole('button', { name: '全部清空' }).click();
   await expect(page.getByText(/用到的針法/)).toHaveCount(0);
   await expect(clear).toBeDisabled();
+  await openProject(page);
   await expect(page.getByRole('button', { name: '從頭開始' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '用 線 B 作畫' })).toBeVisible();
   await page.getByRole('button', { name: '還原上一版' }).click();

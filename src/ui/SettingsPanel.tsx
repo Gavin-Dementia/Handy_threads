@@ -6,6 +6,7 @@ import { newId } from '../platform/id';
 import { aboutCm, countError } from './BlankForm';
 import { TextField } from './fields';
 import { NumberField } from './NumberField';
+import { Section } from './Section';
 
 interface Props {
   design: Design;
@@ -60,17 +61,15 @@ export function SettingsPanel({ design, onChange }: Props) {
 
   return (
     <>
-      <section className="panel">
-        <h2>密度</h2>
+      <Section id="gauge" label="密度" title="密度">
         <p className="hint">先織一塊樣片，量 10 公分有幾針、幾行。</p>
         <div className="fields">
           {sized('10 cm 針數', gauge.stitchesPer10cm, (v) => withGauge({ ...gauge, stitchesPer10cm: v }), '針')}
           {sized('10 cm 行數', gauge.rowsPer10cm, (v) => withGauge({ ...gauge, rowsPer10cm: v }), '行')}
         </div>
-      </section>
+      </Section>
 
-      <section className="panel">
-        <h2>尺寸</h2>
+      <Section id="sizes" label="尺寸設定" title="尺寸">
         {sizes.map((size) => {
           const g = gridSize(size, gauge);
           return (
@@ -110,15 +109,14 @@ export function SettingsPanel({ design, onChange }: Props) {
           新增尺寸
         </button>
         <p className="hint">加大時，新的行加在上方，新的針加在左邊；改小時也從那裡切掉。圖塊的針數不會變。</p>
-      </section>
+      </Section>
 
-      <section className="panel">
-        <h2>織法</h2>
+      <Section id="construction" label="織法設定" title="織法">
         <div role="group" aria-label="織法" className="segmented">
           <button aria-pressed={design.construction === 'flat'} onClick={() => onChange({ ...design, construction: 'flat' })}>片織</button>
           <button aria-pressed={design.construction === 'round'} onClick={() => onChange({ ...design, construction: 'round' })}>圈織</button>
         </div>
-      </section>
+      </Section>
     </>
   );
 }

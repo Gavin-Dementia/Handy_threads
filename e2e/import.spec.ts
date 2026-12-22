@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CIRCLE, createBlank, createProject, drawImage, withOrientation } from './helpers';
+import { CIRCLE, createBlank, createProject, drawImage, withOrientation, openFabric, closeMenu } from './helpers';
 
 test('imports a cropped picture and opens the new project', async ({ page }) => {
   await page.goto('/');
@@ -117,26 +117,28 @@ test('the width and height of the fabric are set for a new project', async ({ pa
   await expect(page.getByRole('alert')).toContainText('500 × 800');
   await page.getByLabel('織片寬（尺寸 S）').fill('20');
   await page.getByRole('button', { name: '使用這張圖' }).click();
-  await expect(page.getByText('40 針 × 140 行').first()).toBeVisible();
+  await expect(page.getByText('織片 40 針 × 140 行')).toBeVisible();
   // The larger sizes keep their relation to the first
   await page.getByRole('button', { name: '尺寸 L', exact: true }).click();
-  await expect(page.getByText('60 針 × 210 行').first()).toBeVisible();
+  await expect(page.getByText('織片 60 針 × 210 行')).toBeVisible();
 });
 
-test('the width and height of the fabric are changed at the right', async ({ page }) => {
+test('the width and height of the fabric are changed at the top', async ({ page }) => {
   await createProject(page);
-  // Also in sight while a block is selected
   await page.getByRole('button', { name: '選取織圖上的 a' }).click();
-  await expect(page.getByLabel('織片寬', { exact: true })).toBeInViewport();
+  await openFabric(page);
   await setField(page, '織片寬', 30);
   await setField(page, '織片高', 60);
-  await expect(page.getByText('60 針 × 168 行').first()).toBeVisible();
+  await expect(page.getByText('織片 60 針 × 168 行')).toBeVisible();
+  await closeMenu(page);
   await page.getByRole('button', { name: '上一步' }).click();
+  await openFabric(page);
   await expect(page.getByLabel('織片高', { exact: true })).toHaveValue('40');
   await createBlank(page);
+  await openFabric(page);
   await setField(page, '織片寬', 30);
   await setField(page, '織片高', 25);
-  await expect(page.getByText('30 針 × 25 行').first()).toBeVisible();
+  await expect(page.getByText('織片 30 針 × 25 行')).toBeVisible();
 });
 
 /** A red ring with nothing around it. */

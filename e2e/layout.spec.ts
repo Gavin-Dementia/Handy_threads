@@ -237,7 +237,7 @@ test('Latin letters are in Times New Roman, Chinese in Kai, also in buttons and 
   }
 });
 
-test('with as many yarns as possible the line above the chart still shows everything', async ({ page }) => {
+test('with as many yarns as possible the column beside the tools still shows everything', async ({ page }) => {
   await createBlank(page);
   for (let i = 1; i < 24; i++) await page.getByRole('button', { name: '新增線' }).click();
   const line = page.getByRole('group', { name: '要畫的東西' });
@@ -246,18 +246,20 @@ test('with as many yarns as possible the line above the chart still shows everyt
   await expect(line.getByLabel('左右對稱')).toBeInViewport({ ratio: 1 });
 });
 
-test('the chart touches the bars around it, with one line above it and the sizes at the far right', async ({ page }) => {
+test('the chart touches the bars around it, with nothing between it and the modes and the sizes at the far right', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await createProject(page);
   const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
   const chart = (await frame(page).boundingBox())!;
   const tools = await box('工具');
-  expect(Math.abs(chart.x - tools.x - tools.width)).toBeLessThan(2);
+  // What the thing in hand can do stands between the tools and the chart
+  const options = (await page.locator('.options').boundingBox())!;
+  expect(Math.abs(options.x - tools.x - tools.width)).toBeLessThan(2);
+  expect(Math.abs(chart.x - options.x - options.width)).toBeLessThan(2);
   expect(Math.abs(chart.x + chart.width - (await page.locator('.settings').boundingBox())!.x)).toBeLessThan(2);
   expect(Math.abs(chart.y + chart.height - 800)).toBeLessThan(2);
   const modes = await box('模式');
-  // Room for a single line between the modes and the chart
-  expect(chart.y - modes.y - modes.height).toBeLessThan(60);
+  expect(chart.y - modes.y - modes.height).toBeLessThan(4);
   const sizes = await box('尺寸');
   expect(sizes.x + sizes.width).toBeGreaterThan(1260);
   // Everything about the view is on the line of the modes, however the display button is worded
@@ -279,7 +281,7 @@ test('there is nothing under the chart, and choosing things does not move it', a
   await page.getByRole('button', { name: '選取織圖上的 a' }).click();
   await same('a block');
   const actions = (await blocks(page).boundingBox())!;
-  expect(actions.y + actions.height).toBeLessThanOrEqual(before.y);
+  expect(actions.x + actions.width).toBeLessThanOrEqual(before.x);
   await page.getByRole('button', { name: '編輯圖塊' }).click();
   await expect(page.getByText(/^正在編輯/)).toBeVisible();
   await same('editing a block');
@@ -301,20 +303,20 @@ test('there is nothing under the chart, and choosing things does not move it', a
   }
 });
 
-test('red is kept for the main action and what is in hand', async ({ page }) => {
+test('the strong colour is kept for the main action and what is in hand', async ({ page }) => {
   await createProject(page);
   await goTo(page, '針法');
-  const red = (name: string | RegExp, style: 'backgroundColor' | 'borderColor' = 'backgroundColor') =>
+  const strong = (name: string | RegExp, style: 'backgroundColor' | 'borderColor' = 'backgroundColor') =>
     page.getByRole('button', { name, exact: typeof name === 'string' }).first().evaluate((el, key) => {
       const [r, g, b] = getComputedStyle(el)[key].match(/[\d.]+/g)!.map(Number);
-      return r > g + 60 && r > b + 60;
+      return b > r + 60 && b > g + 60;
     }, style);
   // A chosen size is a state, not a call to action
-  expect(await red('尺寸 S')).toBe(false);
+  expect(await strong('尺寸 S')).toBe(false);
   await page.getByRole('button', { name: /左上二併針（k2tog）/ }).click();
-  expect(await red(/左上二併針（k2tog）/, 'borderColor')).toBe(true);
+  expect(await strong(/左上二併針（k2tog）/, 'borderColor')).toBe(true);
   await goTo(page, '圖片');
-  expect(await red('匯入圖片')).toBe(true);
+  expect(await strong('匯入圖片')).toBe(true);
   // Greys without a tint, which would change how the yarns beside them look
   for (const selector of ['body', '.top', '.settings', '.panel', '.chart-scroll']) {
     const parts = (await page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor)).match(/\d+/g)!.slice(0, 3);
@@ -328,4 +330,79 @@ test('the modes stay in place when switching to the knitting view and back', asy
   const before = await box();
   await goTo(page, '照著織');
   expect(await box()).toEqual(before);
+});
+
+test('every heading at the right folds its section away, which is remembered', async ({ page }) => {
+  await createProject(page);
+  const heading = (name: string | RegExp) => page.locator('.settings').getByRole('heading', { name }).getByRole('button');
+  // All headings, in every mode, including the smaller ones
+  await page.getByRole('button', { name: '選取織圖上的 a' }).click();
+  for (const mode of ['圖片', '上色', '針法', '外形']) {
+    if (mode !== '圖片') await goTo(page, mode);
+    const all = page.locator('.settings').getByRole('heading');
+    await expect(all.getByRole('button')).toHaveCount(await all.count());
+  }
+  await goTo(page, '針法');
+  const stitch = page.getByRole('button', { name: /左上二併針（k2tog）/ });
+  await heading('減針').click();
+  await expect(heading('減針')).toHaveAttribute('aria-expanded', 'false');
+  await expect(stitch).toBeHidden();
+  await expect(page.getByRole('button', { name: /^2\/2 右上交叉針（2\/2 LC）/ })).toBeVisible();
+  await expect(page.getByText('已儲存')).toBeVisible();
+  await page.reload();
+  await goTo(page, '針法');
+  await expect(heading('減針')).toBeVisible();
+  await expect(stitch).toBeHidden();
+  await heading('減針').click();
+  await expect(stitch).toBeVisible();
+});
+
+test('the project and the size of the fabric are opened beside the name, not in the right bar', async ({ page }) => {
+  await createProject(page);
+  await goTo(page, '上色');
+  const top = page.locator('.top');
+  const project = top.getByRole('button', { name: '整件作品' });
+  const fabric = top.getByRole('button', { name: '織片 80 針 × 112 行' });
+  for (const text of ['整件作品', '織片 80 針']) await expect(page.locator('.settings').getByText(text)).toHaveCount(0);
+  // Warnings stay in sight in the right bar
+  await expect(page.locator('.settings').getByText(/處渡線超過/)).toBeInViewport();
+  await project.click();
+  await expect(page.getByRole('button', { name: '匯出 PNG' })).toBeInViewport();
+  await expect(page.getByLabel('10 cm 針數')).toBeVisible();
+  // One at a time
+  await fabric.click();
+  await expect(page.getByRole('button', { name: '匯出 PNG' })).toHaveCount(0);
+  // Leaving by a click elsewhere keeps what was typed
+  await page.getByLabel('織片寬', { exact: true }).fill('30');
+  await page.mouse.click(...(await (async () => { const b = (await frame(page).boundingBox())!; return [b.x + b.width - 10, b.y + b.height - 10] as const; })()));
+  await expect(page.getByLabel('織片寬', { exact: true })).toHaveCount(0);
+  await expect(top.getByRole('button', { name: '織片 60 針 × 112 行' })).toBeVisible();
+  // A question about the change is not covered
+  await project.click();
+  await page.getByRole('button', { name: '從頭開始' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await expect(page.getByRole('button', { name: '匯出 PNG' })).toHaveCount(0);
+});
+
+test('titles have no second language beside them, and the list has no drawing', async ({ page }) => {
+  await createProject(page);
+  const heading = page.locator('.settings').getByRole('heading').first();
+  expect(await heading.textContent()).toBe('圖塊');
+  await expect(page.getByText('已儲存')).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /^開啟/ })).toBeVisible();
+  expect(await page.getByRole('heading', { level: 1 }).textContent()).toBe('織圖工具');
+  await expect(page.locator('main svg')).toHaveCount(0);
+});
+
+test('labels and symbols fit the columns they stand in', async ({ page }) => {
+  await createProject(page);
+  await page.getByRole('button', { name: '選取織圖上的 a' }).click();
+  const heights = await blocks(page).getByRole('button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
+  await goTo(page, '針法');
+  await page.getByRole('button', { name: /^3\/3 右上交叉針（3\/3 LC）/ }).click();
+  const outside = await page.locator('.stitch-list button, .options .labelled').evaluateAll((all) =>
+    all.filter((b) => b.querySelector('svg')!.getBoundingClientRect().right > b.getBoundingClientRect().right).length);
+  expect(outside).toBe(0);
 });

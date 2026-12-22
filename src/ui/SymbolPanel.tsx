@@ -1,6 +1,7 @@
 import { SYMBOL_SETS, symbolFor } from '../core/symbolSets';
 import { STITCHES, type Stitch } from '../core/stitches';
 import type { Design } from '../core/types';
+import { Section } from './Section';
 import { StitchIcon } from './StitchPicker';
 
 const LINKS = [
@@ -39,8 +40,7 @@ interface Props {
 
 export function SymbolPanel({ design, used, onChange, onPick }: Props) {
   return (
-    <section className="panel" aria-label="符號對照">
-      <h2>對照和空白格</h2>
+    <Section id="symbols" label="符號對照" title="對照和空白格">
       <div className="labelled">
         <span id="blank-label">空白格代表</span>
         <div className="segmented" role="group" aria-labelledby="blank-label">
@@ -56,10 +56,11 @@ export function SymbolPanel({ design, used, onChange, onPick }: Props) {
         <summary>完整對照表</summary>
         <Comparison stitches={STITCHES} onPick={onPick} />
       </details>
-      <h3>參考連結</h3>
-      <ul className="links">
-        {LINKS.map(([href, label]) => <li key={href}><a href={href} target="_blank" rel="noreferrer">{label}</a></li>)}
-      </ul>
-    </section>
+      <Section id="links" title="參考連結">
+        <ul className="links">
+          {LINKS.map(([href, label]) => <li key={href}><a href={href} target="_blank" rel="noreferrer">{label}</a></li>)}
+        </ul>
+      </Section>
+    </Section>
   );
 }

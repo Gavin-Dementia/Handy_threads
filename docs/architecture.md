@@ -65,7 +65,9 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `ui/modes.ts` | 每個模式有哪些工具、處理哪一種內容 |
 | `ui/DesignView.tsx` | 四個設計模式的織圖和工具 |
 | `ui/BlockPanel.tsx`、`ui/YarnPanel.tsx`、`ui/StitchPicker.tsx` | 圖片、上色、針法的設定 |
-| `ui/WholeProject.tsx`、`ui/DisplayMenu.tsx` | 「整件作品」和「顯示」選單 |
+| `ui/Menu.tsx`、`ui/WholeProject.tsx`、`ui/DisplayMenu.tsx` | 上方的下拉選單，以及「整件作品」和「顯示」的內容 |
+| `ui/Section.tsx` | 右欄可以收合的一段，收合狀態存在 `localStorage` |
+| `ui/language.ts` | 語言轉換的預留，見 [todo.md](todo.md) |
 | `ui/NewProject.tsx`、`ui/BlankForm.tsx` | 選擇從圖片或空白織圖開始 |
 | `ui/KnitPage.tsx` | 照著織 |
 | `ui/editorState.ts` | 上一步、下一步和確認 |

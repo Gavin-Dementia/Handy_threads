@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useLayoutEffect, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { NumberField } from './NumberField';
 
@@ -53,4 +54,20 @@ test('follows a value changed elsewhere, such as by undo', () => {
   const view = render(<NumberField label="寬" value={40} onCommit={vi.fn()} />);
   view.rerender(<NumberField label="寬" value={50} onCommit={vi.fn()} />);
   expect(screen.getByLabelText('寬')).toHaveValue('50');
+});
+
+test('leaving right after Enter keeps the new number', async () => {
+  const committed: number[] = [];
+  function Parent() {
+    const [value, setValue] = useState(20);
+    // Leaves the field as early as possible once the new number is there
+    useLayoutEffect(() => { if (value !== 20) (document.activeElement as HTMLElement).blur(); }, [value]);
+    return <NumberField label="寬" value={value} onCommit={(v) => { committed.push(v); setValue(v); }} />;
+  }
+  render(<Parent />);
+  const field = screen.getByLabelText('寬');
+  await userEvent.clear(field);
+  await userEvent.type(field, '26{Enter}');
+  expect(committed).toEqual([26]);
+  expect(field).toHaveValue('26');
 });

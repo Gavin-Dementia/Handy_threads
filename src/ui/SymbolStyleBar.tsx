@@ -2,6 +2,7 @@ import { contrast, mix } from '../core/contrast';
 import type { Design, Rgb, SymbolStyle } from '../core/types';
 import { PALE } from './drawChart';
 import { ColorField } from './fields';
+import { Section } from './Section';
 
 const WHITE: Rgb = [255, 255, 255];
 export const defaultStyle = (yarns: SymbolStyle['yarns']): SymbolStyle => ({ yarns, paper: WHITE, ink: null, glow: [255, 221, 87] });
@@ -14,8 +15,7 @@ export function SymbolStyleBar({ design, onChange }: { design: Design; onChange(
   const papers = yarns !== 'pale' ? [paper] : design.yarns.map((y) => mix(y.color, WHITE, PALE));
   const faint = ink !== null && papers.some((p) => contrast(ink, p) < 3);
   return (
-    <section className="panel" aria-label="符號畫面的顏色">
-      <h2>符號畫面的顏色</h2>
+    <Section id="symbol-colours" label="符號畫面的顏色" title="符號畫面的顏色">
       <div className="toolbar">
         {yarns !== 'pale' && (
           <div className="labelled">
@@ -35,6 +35,6 @@ export function SymbolStyleBar({ design, onChange }: { design: Design; onChange(
         </div>
       </div>
       {faint && <p className="warning">符號顏色和底色太接近，有些符號會看不清楚。</p>}
-    </section>
+    </Section>
   );
 }

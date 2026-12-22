@@ -1,5 +1,6 @@
 import { symbolFor, type SymbolSet } from '../core/symbolSets';
 import { STITCHES, type Stitch, type StitchGroup } from '../core/stitches';
+import { Section } from './Section';
 
 const GROUPS: [StitchGroup, string][] = [['basic', '基本'], ['decrease', '減針'], ['increase', '加針'], ['cable', '麻花']];
 const SETS: [SymbolSet, string][] = [['us', '美式'], ['ru', '俄式'], ['jp', '日式']];
@@ -39,8 +40,7 @@ interface Props {
 
 export function StitchPicker({ set, blank, selected, onSet, onPick, onClear }: Props) {
   return (
-    <section className="panel" aria-label="針法符號表">
-      <h2>針法符號</h2>
+    <Section id="stitches" label="針法符號表" title="針法符號">
       <p className="hint">選一個符號，再到織圖上點或拖。空白格目前代表{blank === 'purl' ? '上針' : '下針'}，可在下面的「對照和空白格」更改。</p>
       <div className="toolbar">
         <SymbolSetSwitch set={set} onSet={onSet} />
@@ -50,8 +50,7 @@ export function StitchPicker({ set, blank, selected, onSet, onPick, onClear }: P
         <p className="hint">俄式沒有統一標準，不同雜誌會有出入，請以那張圖附的說明為準。</p>
       )}
       {GROUPS.map(([group, title]) => (
-        <div key={group}>
-          <h3>{title}</h3>
+        <Section key={group} id={`stitches-${group}`} title={title}>
           <div className={`stitch-list ${group}`}>
             {STITCHES.filter((s) => s.group === group).map((s) => {
               const symbol = symbolFor(s, set);
@@ -64,9 +63,9 @@ export function StitchPicker({ set, blank, selected, onSet, onPick, onClear }: P
               );
             })}
           </div>
-        </div>
+        </Section>
       ))}
       <p className="hint">{SYMBOL_CREDIT[set]}。美式圖形取自 cyc-svgs（MIT）。</p>
-    </section>
+    </Section>
   );
 }

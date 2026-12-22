@@ -67,11 +67,15 @@ export const showAs = async (page: Page, name: string) => {
   await (await openDisplay(page)).getByRole('button', { name, exact: true }).click();
   await page.keyboard.press('Escape');
 };
-/** Unfolds what belongs to the whole project: name, gauge, sizes, export. */
-export const openProject = async (page: Page) => {
-  const details = page.locator('details.whole');
-  if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) await details.locator('> summary').click();
+const openMenu = async (page: Page, name: RegExp) => {
+  const button = page.locator('.top').getByRole('button', { name });
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
 };
+/** Opens what belongs to the whole project: name, gauge, sizes, export. */
+export const openProject = (page: Page) => openMenu(page, /^整件作品/);
+/** Opens the width and height of the fabric. */
+export const openFabric = (page: Page) => openMenu(page, /^織片/);
+export const closeMenu = (page: Page) => page.keyboard.press('Escape');
 
 /** A blank chart, which opens in the stitch mode. */
 export async function createBlank(page: Page, cols = 20, rows = 20, mode = '上色') {

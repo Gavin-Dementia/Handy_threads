@@ -23,7 +23,6 @@ export function FabricSize({ design, size, cols, rows, onChange }: Props) {
           <ChartSizeField label="織片高" suffix="cm" value={size.heightCm} change={(heightCm) => withSize({ heightCm })} onChange={onChange} />
         </>
       )}
-      <span>織片 {cols} 針 × {rows} 行</span>
     </div>
   );
 }
