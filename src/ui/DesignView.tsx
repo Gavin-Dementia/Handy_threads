@@ -361,7 +361,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
             onDone={(failure) => { setPrinting(false); setExportFailed(failure); }}
           />
         )}
-        <p><span>織片 {layout.cols} 針 × {layout.rows} 行</span>　<span>圖案 {layout.motifCols} 針 × {layout.motifRows} 行</span></p>
+        <p><span>織片 {layout.cols} 針 × {layout.rows} 行</span>{design.source === 'image' && <>　<span>圖案 {layout.motifCols} 針 × {layout.motifRows} 行</span></>}</p>
         {usedStitches.length > 0 && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
         {hiddenMode && <p className="hint">{`${hiddenMode} 模式的手動修改還留著，切回 ${hiddenMode} 就會出現。`}</p>}
         {layout.overflow && <p className="warning">圖案超出織片，超出的部分不會織到。請縮小圖案或調整位置。</p>}

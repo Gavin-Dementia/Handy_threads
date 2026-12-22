@@ -2,8 +2,9 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { resizeBlank, setBlankGauge } from '../core/blank';
 import { buildChart, setCells } from '../core/chart';
-import { makeDesign, makeYarn } from '../core/testing';
+import { makeBlankDesign, makeDesign, makeYarn } from '../core/testing';
 import type { Design } from '../core/types';
 import { SettingsPanel } from './SettingsPanel';
 import { YarnPanel } from './YarnPanel';
@@ -67,7 +68,56 @@ describe('SettingsPanel', () => {
   });
 });
 
+describe('SettingsPanel of a blank chart', () => {
+  test('is about stitches and rows, not centimetres or a picture', () => {
+    settings(makeBlankDesign());
+    expect(size('S').getByLabelText('針數')).toHaveValue('40');
+    expect(size('S').getByLabelText('行數')).toHaveValue('40');
+    expect(size('S').getByText('約 20 × 14.3 cm')).toBeInTheDocument();
+    for (const label of ['寬', '高', '基準尺寸']) expect(size('S').queryByLabelText(label)).toBeNull();
+    expect(screen.queryByRole('heading', { name: '圖案' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '更換圖片' })).toBeNull();
+  });
+  test('changes stitches and rows', async () => {
+    const design = makeBlankDesign();
+    const onChange = settings(design);
+    await retype(size('S').getByLabelText('針數'), '60');
+    expect(onChange).toHaveBeenLastCalledWith(resizeBlank(design, 's', 60, 40));
+    await retype(size('S').getByLabelText('行數'), '50');
+    expect(onChange).toHaveBeenLastCalledWith(resizeBlank(design, 's', 40, 50));
+  });
+  test.each(['501', '3.5'])('refuses %s stitches', async (text) => {
+    const onChange = settings(makeBlankDesign());
+    await retype(size('S').getByLabelText('針數'), text);
+    expect(screen.getByRole('alert')).toHaveTextContent('請輸入 1 到 500 的整數');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+  test('a new gauge keeps the stitch counts', async () => {
+    const design = makeBlankDesign();
+    const onChange = settings(design);
+    await retype(screen.getByLabelText('10 cm 針數'), '17');
+    expect(onChange).toHaveBeenLastCalledWith(setBlankGauge(design, { stitchesPer10cm: 17, rowsPer10cm: 28 }));
+  });
+  test('any size but the last can be deleted', async () => {
+    const one = makeBlankDesign();
+    const onChange = settings({ ...one, sizes: [one.sizes[0], { ...one.sizes[0], id: 'm', name: 'M' }] });
+    await userEvent.click(size('S').getByRole('button', { name: '刪除尺寸 S' }));
+    const next = onChange.mock.calls[0][0];
+    expect(next.sizes.map((s) => s.id)).toEqual(['m']);
+    expect(next.motif.baseSizeId).toBe('m');
+    cleanup();
+    settings(one);
+    expect(size('S').getByRole('button', { name: '刪除尺寸 S' })).toBeDisabled();
+  });
+});
+
 describe('YarnPanel', () => {
+  test('offers nothing about picture colours for a blank chart', () => {
+    yarns(makeBlankDesign());
+    expect(screen.getByRole('button', { name: '新增線' })).toBeInTheDocument();
+    for (const name of ['依線色重新對色', '重新自動選色']) expect(screen.queryByRole('button', { name })).toBeNull();
+    expect(document.body.textContent).not.toContain('對色');
+  });
   test('labels estimates without a swatch as rough', () => {
     yarns();
     expect(screen.getAllByText(/粗估/).length).toBeGreaterThan(0);

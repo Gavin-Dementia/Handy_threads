@@ -24,6 +24,7 @@ const metres = (m: number) => (m < 10 ? m.toFixed(1) : Math.ceil(m).toLocaleStri
 
 export function YarnPanel({ design, image, grid, sizeName, otherShortages = [], onChange }: Props) {
   const { yarns } = design;
+  const blank = design.source === 'blank';
   const [autoCount, setAutoCount] = useState(Math.max(4, yarns.length));
   const estimates = estimateYarn(grid, design);
   const patch = (index: number, change: Partial<Yarn>) =>
@@ -84,13 +85,19 @@ export function YarnPanel({ design, image, grid, sizeName, otherShortages = [], 
           >
             新增線
           </button>
-          <button onClick={() => onChange({ ...design, yarns: yarns.map((y) => ({ ...y, matchColor: y.color })) })}>依線色重新對色</button>
+          {!blank && <button onClick={() => onChange({ ...design, yarns: yarns.map((y) => ({ ...y, matchColor: y.color })) })}>依線色重新對色</button>}
         </div>
-        <p className="hint">改線色只會換顏色，不會動到格子。新增的線也不會自動用在圖案上，可以用畫筆畫上去。想照目前的線色重新分配格子時，再按「依線色重新對色」。</p>
-        <div className="auto-colors">
-          <NumberField label="色數（1–12）" value={autoCount} validate={(v) => (Number.isInteger(v) && v <= MAX_YARNS ? null : '請輸入 1 到 12 的整數')} onCommit={setAutoCount} />
-          <button onClick={() => onChange({ ...design, yarns: yarnsFromImage(image, autoCount), backgroundIndex: 0 })}>重新自動選色</button>
-        </div>
+        <p className="hint">
+          {blank
+            ? '改線色只會換顏色，不會動到格子。新增的線可以用畫筆畫上去。'
+            : '改線色只會換顏色，不會動到格子。新增的線也不會自動用在圖案上，可以用畫筆畫上去。想照目前的線色重新分配格子時，再按「依線色重新對色」。'}
+        </p>
+        {!blank && (
+          <div className="auto-colors">
+            <NumberField label="色數（1–12）" value={autoCount} validate={(v) => (Number.isInteger(v) && v <= MAX_YARNS ? null : '請輸入 1 到 12 的整數')} onCommit={setAutoCount} />
+            <button onClick={() => onChange({ ...design, yarns: yarnsFromImage(image, autoCount), backgroundIndex: 0 })}>重新自動選色</button>
+          </div>
+        )}
       </section>
 
       <section className="panel">
