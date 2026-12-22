@@ -1,0 +1,69 @@
+# 程式架構
+
+TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上處理，不上傳。
+
+## 分工
+
+| 資料夾 | 職責 | 規則 |
+|---|---|---|
+| `src/core/` | 針數、排版、轉格子、外形、針法、用線量 | 純計算，只能引用同資料夾，不碰畫面和瀏覽器 |
+| `src/platform/` | 儲存和離線 | 只提供接口和實作 |
+| `src/ui/` | 電腦和手機畫面 | 不直接建立儲存，由 `src/main.tsx` 傳入 |
+| `e2e/` | 瀏覽器測試 | |
+
+`src/architecture.test.ts` 會檢查這些規則。
+
+## 織圖怎麼算出來
+
+織圖不存成結果，每次依序疊上去：
+
+1. `rasterize.ts`：原圖依密度轉成格子，每格找最接近的線色。
+2. `layout.ts`：依 A／B 模式決定圖案在織片上的位置。
+3. `edits`：手動改的顏色。
+4. `shapes`：沒有針的格子，在格子資料裡是 255。
+5. `stitches`：針法符號。碰到沒有針的格子就不顯示。
+6. `highlights`：要描邊的格子。
+
+`chart.ts` 的 `composeChart` 負責第 2 到 6 步。
+
+## 作品資料
+
+型別在 `src/core/types.ts`。
+
+| 欄位 | 以什麼為單位 | 針數改變時 |
+|---|---|---|
+| `edits` | A 模式每個尺寸一份，B 模式共用一份；座標以圖案左上角為原點 | 詢問後清掉 |
+| `shapes` | 每個尺寸一份；座標以織片左上角為原點 | 自動縮放 |
+| `stitches` | 同上；麻花只記最左邊那格 | 詢問後清掉 |
+| `highlights` | 同上 | 自動縮放 |
+
+- 第 0 列在最上面，但顯示給使用者的第 1 行在最下面。
+- 作品檔是含圖片的單一 JSON。匯入時由 `projectFile.ts` 檢查。
+- 新增欄位時要在 `upgradeProject` 補預設值，舊作品才打得開。
+
+## 主要檔案
+
+| 檔案 | 內容 |
+|---|---|
+| `core/gauge.ts` | 針數、行數和 500 × 800 上限 |
+| `core/layers.ts` | 畫上顏色、外形、針法和高亮 |
+| `core/cells.ts`、`core/clip.ts` | 直線、方形、圓形；複製、翻轉、貼上 |
+| `core/stitches.ts` | 針法清單和美式圖形 |
+| `core/russian.ts`、`core/japanese.ts` | 俄式和日式圖形 |
+| `core/symbolSets.ts` | 依選的系統找出圖形 |
+| `core/contrast.ts` | 格線和符號的對比計算 |
+| `core/rows.ts` | 每行的說明、加減針和進度 |
+| `core/yarn.ts` | 用線量和渡線 |
+| `ui/drawChart.ts` | 畫織圖；畫面、PNG 和列印共用 |
+| `ui/ChartCanvas.tsx` | 捲動、縮放和觸控 |
+| `ui/DesignView.tsx` | 設計畫面和工具 |
+| `ui/KnitPage.tsx` | 照著織 |
+| `ui/editorState.ts` | 復原、重做和確認 |
+| `ui/useAutosave.ts` | 自動儲存，並避免兩個分頁互相覆蓋 |
+
+## 換成離線版本
+
+1. 實作 `src/platform/types.ts` 的 `OfflineSupport`。
+2. 在 `src/main.tsx` 換掉 `VoidOfflineSupport`。
+
+`core/` 和 `ui/` 不用改。離線功能需要 HTTPS。`src/architecture.test.ts` 目前禁止使用 Service Worker、螢幕常亮和 `crypto.randomUUID`，因為區域網路測試用不了；到時要放寬這條規則。
