@@ -53,7 +53,7 @@ test('a framed part is placed, copied, mirrored, and edited in both places at on
   await goTo(page, '圖片');
   await list(page).getByRole('button', { name: '選取織圖上的 圖塊 1' }).click();
   await act(page, '編輯圖塊');
-  await expect(page.getByText('正在編輯：圖塊 1 自訂（3 × 2），會影響 2 個')).toBeVisible();
+  await expect(page.getByText('圖塊 1 自訂（3 × 2），會影響 2 個')).toBeVisible();
   await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   await click(page, 1, 0, 3, 2);
   await page.getByRole('button', { name: '完成' }).click();

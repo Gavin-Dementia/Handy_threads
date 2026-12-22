@@ -365,7 +365,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     // Numbers stay at the edge of the visible part while scrolling.
     const right = Math.min(cols * w - vp.x, vp.width - margin);
     const bottom = Math.min(rows * h - vp.y, vp.height - margin);
-    ctx.fillStyle = options.dark ? '#252526' : '#fff';
+    ctx.fillStyle = options.dark ? '#242424' : '#fff';
     ctx.fillRect(right + 1, 0, margin, bottom + margin);
     ctx.fillRect(0, bottom + 1, right + margin, margin);
     ctx.fillStyle = options.dark ? '#cccccc' : '#222';

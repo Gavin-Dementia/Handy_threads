@@ -280,6 +280,10 @@ test('there is nothing under the chart, and choosing things does not move it', a
   await same('a block');
   const actions = (await blocks(page).boundingBox())!;
   expect(actions.y + actions.height).toBeLessThanOrEqual(before.y);
+  await page.getByRole('button', { name: '編輯圖塊' }).click();
+  await expect(page.getByText(/^正在編輯/)).toBeVisible();
+  await same('editing a block');
+  await page.getByRole('button', { name: '完成' }).click();
   await page.getByRole('button', { name: '清除編輯' }).click();
   await expect(page.getByText(/^已清除尺寸 S/)).toBeVisible();
   await same('a message');
@@ -295,4 +299,33 @@ test('there is nothing under the chart, and choosing things does not move it', a
     await page.keyboard.press('Delete');
     await same(`${mode}, an area`);
   }
+});
+
+test('red is kept for the main action and what is in hand', async ({ page }) => {
+  await createProject(page);
+  await goTo(page, '針法');
+  const red = (name: string | RegExp, style: 'backgroundColor' | 'borderColor' = 'backgroundColor') =>
+    page.getByRole('button', { name, exact: typeof name === 'string' }).first().evaluate((el, key) => {
+      const [r, g, b] = getComputedStyle(el)[key].match(/[\d.]+/g)!.map(Number);
+      return r > g + 60 && r > b + 60;
+    }, style);
+  // A chosen size is a state, not a call to action
+  expect(await red('尺寸 S')).toBe(false);
+  await page.getByRole('button', { name: /左上二併針（k2tog）/ }).click();
+  expect(await red(/左上二併針（k2tog）/, 'borderColor')).toBe(true);
+  await goTo(page, '圖片');
+  expect(await red('匯入圖片')).toBe(true);
+  // Greys without a tint, which would change how the yarns beside them look
+  for (const selector of ['body', '.top', '.settings', '.panel', '.chart-scroll']) {
+    const parts = (await page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor)).match(/\d+/g)!.slice(0, 3);
+    expect(new Set(parts).size, selector).toBe(1);
+  }
+});
+
+test('the modes stay in place when switching to the knitting view and back', async ({ page }) => {
+  await createProject(page);
+  const box = () => page.getByRole('group', { name: '模式' }).boundingBox();
+  const before = await box();
+  await goTo(page, '照著織');
+  expect(await box()).toEqual(before);
 });
