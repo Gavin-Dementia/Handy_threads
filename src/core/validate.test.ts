@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { makeDesign } from './testing';
-import { validateDesign } from './validate';
+import { fitMotif, validateDesign } from './validate';
 
 test('accepts a normal design', () => expect(validateDesign(makeDesign())).toBeNull());
 test('checks every size', () => {
@@ -15,4 +15,12 @@ test('limits the picture as well as the fabric', () => {
   expect(validateDesign(makeDesign({ motif }))).toBe('too-large'); // 300 cm wide on L when scaling
   expect(validateDesign(makeDesign({ motif, mode: 'fixed' }))).toBeNull();
   expect(validateDesign(makeDesign({ motif, mode: 'fixed', imageAspect: 5 }))).toBe('too-large');
+});
+
+test('fitMotif shrinks an oversized picture and leaves others alone', () => {
+  const tall = makeDesign({ imageAspect: 30 });
+  expect(validateDesign(tall)).toBe('too-large');
+  expect(validateDesign(fitMotif(tall))).toBeNull();
+  const fine = makeDesign();
+  expect(fitMotif(fine)).toBe(fine);
 });

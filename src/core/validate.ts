@@ -14,3 +14,12 @@ export function validateDesign(design: Design): 'invalid-number' | 'too-large' |
   }
   return null;
 }
+
+/** Shrinks the picture until every size is within the limits. */
+export function fitMotif(design: Design): Design {
+  let next = design;
+  while (validateDesign(next) === 'too-large' && next.motif.widthCm > 0.001) {
+    next = { ...next, motif: { ...next.motif, widthCm: next.motif.widthCm * 0.9 } };
+  }
+  return next;
+}

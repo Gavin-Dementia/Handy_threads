@@ -53,6 +53,8 @@ describe('importing a project file', () => {
     expect(mem.all.get('p1')!.name).toBe('貓咪毛衣');
     await userEvent.click(await screen.findByRole('button', { name: '覆蓋' }));
     await waitFor(() => expect(mem.all.get('p1')!.name).toBe('新版'));
+    // A fresh stamp, so a tab still showing the old project notices
+    expect(mem.all.get('p1')!.updatedAt).not.toBe(makeProject().updatedAt);
   });
   test('can keep both', async () => {
     await upload(serializeProject(makeProject({ name: '新版' })));

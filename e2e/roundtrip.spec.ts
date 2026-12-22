@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { createProject } from './helpers';
+import { CIRCLE, createProject, drawImage } from './helpers';
 
 test('a project made on a computer opens on a phone unchanged', async ({ page, browser }) => {
   await createProject(page, undefined, '圍巾');
@@ -67,4 +67,17 @@ test('prints the chart with its yarn key and without buttons', async ({ page }) 
   await expect(view.getByText('線 A', { exact: true })).toBeVisible();
   await expect(view.getByRole('img')).toBeVisible();
   await expect(page.getByRole('button', { name: '復原' })).toBeHidden();
+});
+
+test('the backup of a very tall picture can be imported again', async ({ page }) => {
+  await page.goto('/');
+  await createProject(page, await drawImage(page, 100, 1500, CIRCLE), '長圖');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '匯出作品檔' }).click(),
+  ]);
+  const buffer = readFileSync(await download.path());
+  await page.goto('/');
+  await page.getByLabel('匯入作品檔').setInputFiles({ name: 'a.json', mimeType: 'application/json', buffer });
+  await expect(page.getByRole('button', { name: '另存' })).toBeVisible();
 });

@@ -37,6 +37,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     updatedAt: '2026-12-22T00:00:00.000Z',
     design: makeDesign(),
     previousDesign: null,
+    previousProgress: {},
     progress: {},
     ...overrides,
   };

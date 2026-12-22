@@ -1,12 +1,24 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fff, #1d0d10);
-  --panel: light-dark(#fbeeeb, #2d1519);
-  --ink: light-dark(#2a1215, #f8e9e6);
-  --muted: light-dark(#6d4a4d, #c9a5a3);
-  --line: light-dark(#dcb9b4, #65373d);
-  --red: light-dark(#b7263a, #a5243a);
-  --alert: light-dark(#a3122a, #ff9a9f);
+  --bg: #fff;
+  --panel: #fbeeeb;
+  --ink: #2a1215;
+  --muted: #6d4a4d;
+  --line: #dcb9b4;
+  --red: #b7263a;
+  --alert: #a3122a;
+}
+/* Separate block instead of light-dark(), which iOS before 17.5 does not know. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1d0d10;
+    --panel: #2d1519;
+    --ink: #f8e9e6;
+    --muted: #c9a5a3;
+    --line: #65373d;
+    --red: #a5243a;
+    --alert: #ff9a9f;
+  }
 }
 * { box-sizing: border-box; min-width: 0; }
 body {

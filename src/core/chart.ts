@@ -10,8 +10,10 @@ export interface CellPosition {
 /** The automatic conversion of the picture alone. Costly, so callers may cache it. */
 export function rasterizeMotif(design: Design, image: RgbaImage, sizeId: string): Grid {
   const { motifCols, motifRows } = layoutMotif(design, sizeId);
-  const palette = design.yarns.map((y) => y.matchColor);
-  const motif = rasterize(image, motifCols, motifRows, palette, design.backgroundIndex);
+  const matched = design.yarns.flatMap((y, index) => (y.matchColor ? [{ index, color: y.matchColor }] : []));
+  const BACKGROUND = 255;
+  const raw = rasterize(image, motifCols, motifRows, matched.map((m) => m.color), BACKGROUND);
+  const motif = { ...raw, cells: raw.cells.map((c) => matched[c]?.index ?? design.backgroundIndex) };
   return design.removeIsolated ? removeIsolated(motif) : motif;
 }
 
@@ -28,9 +30,8 @@ export function composeChart(design: Design, motif: Grid, sizeId: string): { gri
   }
   const layer = design.edits[editKey(design, sizeId)];
   if (layer && matches(layer, layout)) {
-    for (const [key, yarn] of Object.entries(layer.cells)) {
-      const [c, r] = key.split(',').map(Number);
-      put(originCol + c, originRow + r, yarn);
+    for (const [r, row] of Object.entries(layer.rows)) {
+      for (const c in row) put(originCol + Number(c), originRow + Number(r), row[c]);
     }
   }
   return { grid: { cols, rows, cells }, layout };
@@ -47,9 +48,16 @@ export function setCells(design: Design, sizeId: string, cells: CellPosition[], 
   const layout = layoutMotif(design, sizeId);
   const key = editKey(design, sizeId);
   const old = design.edits[key];
-  const next = old && matches(old, layout) ? { ...old.cells } : {};
-  for (const { col, row } of cells) next[`${col - layout.originCol},${row - layout.originRow}`] = yarnIndex;
-  const layer: EditLayer = { motifCols: layout.motifCols, motifRows: layout.motifRows, cells: next };
+  const oldRows = old && matches(old, layout) ? old.rows : {};
+  const changed: EditLayer['rows'] = {};
+  for (const { col, row } of cells) {
+    const r = row - layout.originRow;
+    changed[r] ??= { ...oldRows[r] };
+    changed[r][col - layout.originCol] = yarnIndex;
+  }
+  const layer: EditLayer = {
+    motifCols: layout.motifCols, motifRows: layout.motifRows, rows: { ...oldRows, ...changed },
+  };
   return { ...design, edits: { ...design.edits, [key]: layer } };
 }
 
@@ -81,7 +89,7 @@ export function staleEditKeys(before: Design, after: Design): string[] {
   const newPalette = !after.yarns.some((y) => known.has(y.id));
   return Object.entries(after.edits)
     .filter(([key, layer]) => {
-      if (Object.keys(layer.cells).length === 0) return false;
+      if (Object.keys(layer.rows).length === 0) return false;
       if (newPicture || newPalette) return true;
       const shared = key === 'shared';
       const sizeId = shared ? after.sizes[0].id : key;
@@ -108,7 +116,12 @@ export function removeYarn(design: Design, index: number): Design {
     edits: Object.fromEntries(
       Object.entries(design.edits).map(([key, layer]) => [
         key,
-        { ...layer, cells: Object.fromEntries(Object.entries(layer.cells).map(([k, v]) => [k, remap(v)])) },
+        {
+          ...layer,
+          rows: Object.fromEntries(Object.entries(layer.rows).map(([r, row]) => [
+            r, Object.fromEntries(Object.entries(row).map(([c, yarn]) => [c, remap(yarn)])),
+          ])),
+        },
       ]),
     ),
   };

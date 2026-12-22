@@ -19,6 +19,12 @@ test('a project survives a round trip', () => {
   expect(parseProject(serializeProject(full()))).toEqual({ ok: true, project: full() });
 });
 
+test('a yarn that is not matched yet is allowed', () => {
+  const p = full();
+  p.design.yarns[1] = { ...p.design.yarns[1], matchColor: null };
+  expect(parseProject(serializeProject(p)).ok).toBe(true);
+});
+
 describe('parseProject rejects', () => {
   test('text that is not JSON', () => {
     expect(parseProject('{')).toEqual({ ok: false, reason: 'not-json' });
@@ -33,13 +39,14 @@ describe('parseProject rejects', () => {
     ['a picture over the limit', (p) => { p.design.motif.widthCm = 9999; }],
     ['no sizes', (p) => { p.design.sizes = []; }],
     ['a base size that does not exist', (p) => { p.design.motif.baseSizeId = 'nope'; }],
-    ['an edit with an unknown yarn', (p) => { p.design.edits.s.cells['0,0'] = 9; }],
-    ['an edit with a malformed position', (p) => { p.design.edits.s.cells['x'] = 0; }],
+    ['an edit with an unknown yarn', (p) => { p.design.edits.s.rows['0'] = { 0: 9 }; }],
+    ['an edit with a malformed position', (p) => { p.design.edits.s.rows['x'] = { 0: 0 }; }],
     ['a background that does not exist', (p) => { p.design.backgroundIndex = 5; }],
     ['a yarn colour out of range', (p) => { p.design.yarns[0].color = [0, 0, 300]; }],
     ['a remote picture', (p) => { p.design.imageDataUrl = 'https://example.com/a.png'; }],
     ['a broken previous version', (p) => { p.previousDesign.yarns = []; }],
     ['a non-numeric progress', (p) => { p.progress.s = 'x'; }],
+    ['a non-numeric earlier progress', (p) => { p.previousProgress = { s: 'x' }; }],
     ['a missing name', (p) => { delete p.name; }],
   ])('%s', (_, change) => {
     expect(damaged(change)).toEqual({ ok: false, reason: 'invalid' });

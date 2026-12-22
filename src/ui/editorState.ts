@@ -2,6 +2,7 @@ import { dropEdits, staleEditKeys } from '../core/chart';
 import { gridSize } from '../core/gauge';
 import { clampProgress, setProgress } from '../core/rows';
 import type { Design, Project } from '../core/types';
+import { validateDesign } from '../core/validate';
 
 const MAX_HISTORY = 100;
 
@@ -15,6 +16,8 @@ export interface EditorState {
   future: Snapshot[];
   /** A change that would lose manual edits, waiting for an answer. */
   pending: { design: Design; staleKeys: string[] } | null;
+  /** The last change was turned down because a chart would be too large. */
+  refused: boolean;
 }
 export type EditorAction =
   | { type: 'applyDesign'; design: Design }
@@ -27,7 +30,7 @@ export type EditorAction =
   | { type: 'rename'; name: string };
 
 export function initialState(project: Project): EditorState {
-  return { project, past: [], future: [], pending: null };
+  return { project, past: [], future: [], pending: null, refused: false };
 }
 
 function rowsOf(design: Design, sizeId: string): number | null {
@@ -46,15 +49,21 @@ function fitProgress(progress: Record<string, number>, design: Design) {
 
 const snapshot = ({ design, progress }: Project): Snapshot => ({ design, progress });
 
-function commit(state: EditorState, design: Design, previousDesign = state.project.previousDesign): EditorState {
+/** Applies a project whose design changed, as one undo step. */
+function commit(state: EditorState, next: Project): EditorState {
   const { project } = state;
   return {
-    project: { ...project, design, previousDesign, progress: fitProgress(project.progress, design) },
+    project: { ...next, progress: fitProgress(next.progress, next.design) },
     past: [...state.past, snapshot(project)].slice(-MAX_HISTORY),
     future: [],
     pending: null,
+    refused: false,
   };
 }
+
+const keepCurrent = (project: Project): Project => ({
+  ...project, previousDesign: project.design, previousProgress: project.progress,
+});
 
 /** Rows knitted since then are kept, unless the change itself altered that size's row count. */
 function travel(project: Project, to: Snapshot): Project {
@@ -69,27 +78,41 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   const { project, past, future, pending } = state;
   switch (action.type) {
     case 'applyDesign': {
+      if (validateDesign(action.design)) return { ...state, refused: true };
       const staleKeys = staleEditKeys(project.design, action.design);
       return staleKeys.length > 0
-        ? { ...state, pending: { design: action.design, staleKeys } }
-        : commit(state, action.design);
+        ? { ...state, refused: false, pending: { design: action.design, staleKeys } }
+        : commit(state, { ...project, design: action.design });
     }
     case 'confirmPending':
-      return pending ? commit(state, dropEdits(pending.design, pending.staleKeys), project.design) : state;
+      return pending
+        ? commit(state, { ...keepCurrent(project), design: dropEdits(pending.design, pending.staleKeys) })
+        : state;
     case 'cancelPending':
       return { ...state, pending: null };
     case 'undo': {
       const to = past.at(-1);
       if (!to) return state;
-      return { project: travel(project, to), past: past.slice(0, -1), future: [snapshot(project), ...future], pending: null };
+      return {
+        project: travel(project, to), past: past.slice(0, -1), future: [snapshot(project), ...future],
+        pending: null, refused: false,
+      };
     }
     case 'redo': {
       const [to, ...rest] = future;
       if (!to) return state;
-      return { project: travel(project, to), past: [...past, snapshot(project)], future: rest, pending: null };
+      return {
+        project: travel(project, to), past: [...past, snapshot(project)], future: rest,
+        pending: null, refused: false,
+      };
     }
     case 'restorePrevious':
-      return project.previousDesign ? commit(state, project.previousDesign, project.design) : state;
+      if (!project.previousDesign) return state;
+      return commit(state, {
+        ...travel(project, { design: project.previousDesign, progress: project.previousProgress }),
+        previousDesign: project.design,
+        previousProgress: project.progress,
+      });
     case 'setProgress': {
       const rows = rowsOf(project.design, action.sizeId);
       return rows === null ? state : { ...state, project: setProgress(project, action.sizeId, action.completed, rows) };

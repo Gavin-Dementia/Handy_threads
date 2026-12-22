@@ -102,6 +102,11 @@ describe('YarnPanel', () => {
     expect(next.yarns.map((y) => y.color)).toEqual([[255, 255, 255]]);
     expect(next.backgroundIndex).toBe(0);
   });
+  test('a new yarn waits outside the picture matching', async () => {
+    const onChange = yarns();
+    await userEvent.click(screen.getByRole('button', { name: '新增線' }));
+    expect(onChange.mock.calls[0][0].yarns[2].matchColor).toBeNull();
+  });
   test('adds up to 12 yarns', () => {
     yarns(makeDesign({ yarns: Array.from({ length: 12 }, (_, i) => makeYarn(`y${i}`, [i, i, i])) }));
     expect(screen.getByRole('button', { name: '新增線' })).toBeDisabled();

@@ -6,10 +6,16 @@ export interface ProjectSummary {
   updatedAt: string;
 }
 
+export class ConflictError extends Error {}
+
 export interface ProjectStore {
   list(): Promise<ProjectSummary[]>;
   load(id: string): Promise<Project | null>;
-  save(project: Project): Promise<void>;
+  /**
+   * With `knownVersions` (values of updatedAt), rejects with ConflictError unless the stored
+   * copy is one of them, so a tab cannot overwrite or revive what another tab changed.
+   */
+  save(project: Project, knownVersions?: ReadonlySet<string>): Promise<void>;
   remove(id: string): Promise<void>;
 }
 

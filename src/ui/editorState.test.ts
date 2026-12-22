@@ -93,3 +93,19 @@ describe('progress', () => {
 test('rename changes only the name', () => {
   expect(editorReducer(start(), { type: 'rename', name: '圍巾' }).project.name).toBe('圍巾');
 });
+
+test('restoring the previous version brings its row counter back', () => {
+  const s = start(edited(), { s: 100 });
+  const p = apply(s, { ...s.project.design, gauge: thick });
+  const done = editorReducer(p, { type: 'confirmPending' });
+  expect(done.project.progress).toEqual({ s: 80 });
+  expect(editorReducer(done, { type: 'restorePrevious' }).project.progress).toEqual({ s: 100 });
+});
+test('a design that could not be reopened from a file is refused', () => {
+  const motif = { baseSizeId: 's', widthCm: 200, topCm: 0, offsetXCm: 0 };
+  const s = start(makeDesign({ mode: 'fixed', motif }));
+  const refused = apply(s, { ...s.project.design, mode: 'scale' });
+  expect(refused.project).toBe(s.project);
+  expect(refused.refused).toBe(true);
+  expect(apply(refused, { ...s.project.design, maxFloatCm: 3 }).refused).toBe(false);
+});

@@ -53,6 +53,7 @@ export function yarnsFromImage(image: RgbaImage, count: number): Yarn[] {
   }));
 }
 
+/** The picture starts inside a 24 × 28 cm box, which fits the smallest default size. */
 export function newProject(name: string, imageDataUrl: string, image: RgbaImage): Project {
   const sizes = [['S', 40], ['M', 50], ['L', 60]].map(([label, cm]) => ({
     id: newId(), name: label as string, widthCm: cm as number, heightCm: cm as number,
@@ -68,7 +69,7 @@ export function newProject(name: string, imageDataUrl: string, image: RgbaImage)
       gauge: { stitchesPer10cm: 20, rowsPer10cm: 28 },
       sizes,
       mode: 'scale',
-      motif: { baseSizeId: sizes[0].id, widthCm: 24, topCm: 8, offsetXCm: 0 },
+      motif: { baseSizeId: sizes[0].id, widthCm: Math.min(24, 28 / (image.height / image.width)), topCm: 8, offsetXCm: 0 },
       yarns: yarnsFromImage(image, 4),
       backgroundIndex: 0,
       removeIsolated: false,
@@ -79,6 +80,7 @@ export function newProject(name: string, imageDataUrl: string, image: RgbaImage)
       edits: {},
     },
     previousDesign: null,
+    previousProgress: {},
     progress: {},
   };
 }

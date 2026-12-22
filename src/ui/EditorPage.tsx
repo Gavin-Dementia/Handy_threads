@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { buildChart, floodCells, setCells, type CellPosition } from '../core/chart';
 import type { Project, RgbaImage } from '../core/types';
+import { fitMotif } from '../core/validate';
 import { estimateYarn, findLongFloats } from '../core/yarn';
 import type { Platform, ProjectSummary } from '../platform/types';
 import { ChartCanvas, type Brush } from './ChartCanvas';
@@ -16,7 +17,7 @@ import { useAutosave } from './useAutosave';
 import { useChart, useImage } from './useChart';
 import { YarnPanel } from './YarnPanel';
 
-const STATUS = { saved: '已儲存', saving: '儲存中…', failed: '儲存失敗' };
+const STATUS = { saved: '已儲存', saving: '儲存中…', failed: '儲存失敗', conflict: '沒有儲存' };
 type Tool = 'move' | 'pen' | 'fill' | 'pick';
 const TOOLS: [Tool, string][] = [['move', '移動'], ['pen', '畫筆'], ['fill', '填色'], ['pick', '取色']];
 
@@ -46,6 +47,12 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
       </div>
       {status === 'failed' && (
         <p role="alert" className="error banner">瀏覽器沒有存下最新的修改，可能是空間不足。請立即匯出作品檔，以免遺失。</p>
+      )}
+      {status === 'conflict' && (
+        <div role="alert" className="error banner">
+          這件作品在別的分頁被修改或刪除了，所以這一頁的修改不再儲存。需要保留的話，先匯出作品檔，再
+          <button onClick={() => location.reload()}>載入最新版本</button>
+        </div>
       )}
       {failed && <p role="alert" className="error banner">這件作品的圖片無法讀取。</p>}
       {image && page === 'knit' ? (
@@ -85,7 +92,7 @@ function line(a: CellPosition, b: CellPosition): CellPosition[] {
 }
 
 function DesignView({ state, dispatch, image, platform, sizeId, onSize }: ViewProps) {
-  const { project, past, future, pending } = state;
+  const { project, past, future, pending, refused } = state;
   const { design } = project;
   const { grid, layout } = useChart(design, image, sizeId);
   const [view, setView] = useState<'grid' | 'actual'>('grid');
@@ -112,21 +119,37 @@ function DesignView({ state, dispatch, image, platform, sizeId, onSize }: ViewPr
   }, [grid, stroke, yarn]);
   const floats = useMemo(() => findLongFloats(preview, design), [preview, design]);
 
+  // Refs, because the pointer can lift before the last move has been rendered.
+  const drawn = useRef<CellPosition[]>([]);
+  const pressed = useRef<CellPosition | null>(null);
+  const draw = (cells: CellPosition[]) => {
+    drawn.current = cells;
+    setStroke(cells);
+  };
   const brush: Brush | undefined = tool === 'move' ? undefined : {
     start(at) {
-      const under = grid.cells[at.row * grid.cols + at.col];
-      if (tool === 'pick') setYarn(under);
-      else if (tool === 'pen') setStroke([at]);
-      else if (under !== yarn) apply(setCells(design, sizeId, floodCells(grid, at.col, at.row), yarn));
+      pressed.current = at;
+      if (tool === 'pen') draw([at]);
     },
     move(at) {
-      if (tool === 'pen') setStroke((s) => (s.length ? [...s, ...line(s.at(-1)!, at)] : [at]));
+      if (tool === 'pen') draw([...drawn.current, ...line(drawn.current.at(-1) ?? at, at)]);
     },
     end() {
-      if (stroke.length > 0) apply(setCells(design, sizeId, stroke, yarn));
-      setStroke([]);
+      // Fill and pick wait for the finger to lift, so that a pinch never triggers them.
+      const at = pressed.current;
+      if (tool === 'pen' && drawn.current.length > 0) apply(setCells(design, sizeId, drawn.current, yarn));
+      if (at && tool !== 'pen') {
+        const under = grid.cells[at.row * grid.cols + at.col];
+        if (tool === 'pick') setYarn(under);
+        else if (under !== yarn) apply(setCells(design, sizeId, floodCells(grid, at.col, at.row), yarn));
+      }
+      pressed.current = null;
+      draw([]);
     },
-    cancel: () => setStroke([]),
+    cancel() {
+      pressed.current = null;
+      draw([]);
+    },
   };
 
   useEffect(() => {
@@ -176,12 +199,13 @@ function DesignView({ state, dispatch, image, platform, sizeId, onSize }: ViewPr
             </div>
           </section>
         )}
+        {refused && <p role="alert" className="error">沒有套用：圖案或織片會超過 500 × 800 格。請先縮小圖案寬度，或調整尺寸和密度。</p>}
         {replacing && (
           <ImageImport
             onCancel={() => setReplacing(false)}
             onDone={(url, next) => {
               setReplacing(false);
-              apply({ ...design, imageDataUrl: url, imageAspect: next.height / next.width });
+              apply(fitMotif({ ...design, imageDataUrl: url, imageAspect: next.height / next.width }));
             }}
           />
         )}

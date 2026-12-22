@@ -2,13 +2,19 @@ import type { Design, Gauge, Grid } from '../core/types';
 import { cellSize, drawChart, MARGIN } from './drawChart';
 
 const MAX_SIDE = 8000;
+/** iOS refuses canvases above about 16.7 million pixels. */
+const MAX_AREA = 16_000_000;
 const PREFERRED_STITCH = 24;
 
 /** Stitch width in pixels: comfortable to read, but never past what phones can decode. */
 export function pngZoom({ cols, rows }: { cols: number; rows: number }, gauge: Gauge): number {
-  const room = MAX_SIDE - MARGIN;
   const tallest = cellSize(gauge, 1).height * rows;
-  return Math.min(PREFERRED_STITCH, Math.floor((room / Math.max(cols, tallest)) * 100) / 100);
+  const bySide = (MAX_SIDE - MARGIN) / Math.max(cols, tallest);
+  // Solves (cols·z + m)(tallest·z + m) = MAX_AREA
+  const a = cols * tallest;
+  const b = MARGIN * (cols + tallest);
+  const byArea = (-b + Math.sqrt(b * b - 4 * a * (MARGIN * MARGIN - MAX_AREA))) / (2 * a);
+  return Math.min(PREFERRED_STITCH, Math.floor(Math.min(bySide, byArea) * 100) / 100);
 }
 
 export function chartToPng(grid: Grid, design: Design, symbols: boolean): Promise<Blob> {

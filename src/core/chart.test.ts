@@ -121,3 +121,20 @@ test('replacing the whole palette makes edits stale, editing it does not', () =>
   expect(staleEditKeys(d, { ...d, yarns: [makeYarn('new', [0, 0, 0])], backgroundIndex: 0 })).toEqual(['s']);
   expect(staleEditKeys(d, { ...d, yarns: [...d.yarns, makeYarn('extra', [0, 0, 0])] })).toEqual([]);
 });
+
+test('a yarn without a match colour never takes stitches from the picture', () => {
+  const d = makeDesign();
+  const extra = { ...makeYarn('new', [255, 255, 255]), matchColor: null };
+  const more = { ...d, yarns: [extra, ...d.yarns], backgroundIndex: 1 };
+  const shifted = buildChart(d, white, 's').grid.cells.map((c) => c + 1);
+  expect(buildChart(more, white, 's').grid.cells).toEqual(shifted);
+});
+test('one more stitch on a fully painted chart shares everything but its own row', () => {
+  const all = Array.from({ length: 80 * 112 }, (_, i) => ({ col: i % 80, row: Math.floor(i / 80) }));
+  const before = setCells(makeDesign(), 's', all, 0);
+  const after = setCells(before, 's', [{ col: 3, row: 40 }], 1);
+  const a = Object.values(before.edits.s.rows);
+  const b = new Set(Object.values(after.edits.s.rows));
+  expect(a).toHaveLength(112);
+  expect(a.filter((r) => b.has(r))).toHaveLength(111);
+});

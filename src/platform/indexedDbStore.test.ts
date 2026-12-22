@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, expect, test } from 'vitest';
 import { makeProject } from '../core/testing';
 import { createIndexedDbStore } from './indexedDbStore';
-import type { ProjectStore } from './types';
+import { ConflictError, type ProjectStore } from './types';
 
 let store: ProjectStore;
 let n = 0;
@@ -31,4 +31,16 @@ test('saving again replaces the project', async () => {
 test('save rejects when the browser cannot store the project', async () => {
   const unstorable = { ...makeProject(), name: (() => 1) as unknown as string };
   await expect(store.save(unstorable)).rejects.toThrow();
+});
+
+test('refuses to overwrite a version this tab has never seen', async () => {
+  await store.save(makeProject({ updatedAt: 'v1' }));
+  const mine = new Set(['v1']);
+  await store.save(makeProject({ updatedAt: 'v2', name: 'other tab' }), new Set(['v1']));
+  await expect(store.save(makeProject({ updatedAt: 'v3' }), mine)).rejects.toBeInstanceOf(ConflictError);
+  expect((await store.load('p1'))!.name).toBe('other tab');
+});
+test('does not bring back a project deleted elsewhere', async () => {
+  await expect(store.save(makeProject(), new Set(['v1']))).rejects.toBeInstanceOf(ConflictError);
+  expect(await store.load('p1')).toBeNull();
 });

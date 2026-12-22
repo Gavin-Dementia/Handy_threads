@@ -7,13 +7,14 @@ export type Rgb = [number, number, number];            // sRGB 0–255
 export interface Yarn {
   id: string; name: string;
   color: Rgb;        // 顯示的線色
-  matchColor: Rgb;   // 圖片對色時用；改 color 不會打亂格子
+  /** 圖片對色時用；改 color 不會打亂格子。null 表示不參與對色（剛新增的線） */
+  matchColor: Rgb | null;
   symbol: string; ballLengthM: number | null; ballsOwned: number | null;
 }
 export type MotifMode = 'scale' | 'fixed';             // A | B
 export interface Motif { baseSizeId: string; widthCm: number; topCm: number; offsetXCm: number }
-/** key 是 "col,row"，以圖案左上角為原點，可為負 */
-export interface EditLayer { motifCols: number; motifRows: number; cells: Record<string, number> }
+/** rows[row][col] = 線的索引；以圖案左上角為原點，可為負。分列存放，復原紀錄才能共用沒改的列 */
+export interface EditLayer { motifCols: number; motifRows: number; rows: Record<string, Record<string, number>> }
 export interface Design {
   imageDataUrl: string; imageAspect: number;           // 裁切後的高 ÷ 寬
   gauge: Gauge; sizes: Size[]; mode: MotifMode; motif: Motif;
@@ -26,5 +27,6 @@ export interface Design {
 export interface Project {
   formatVersion: 1; id: string; name: string; updatedAt: string;
   design: Design; previousDesign: Design | null;
+  previousProgress: Record<string, number>;            // previousDesign 當時的進度
   progress: Record<string, number>;                    // size.id → 已完成行數
 }

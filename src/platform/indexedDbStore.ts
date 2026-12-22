@@ -1,5 +1,5 @@
 import type { Project } from '../core/types';
-import type { ProjectStore, ProjectSummary } from './types';
+import { ConflictError, type ProjectStore, type ProjectSummary } from './types';
 
 // Summaries live apart from projects so that listing never loads pictures.
 const PROJECTS = 'projects';
@@ -46,12 +46,23 @@ export function createIndexedDbStore(dbName = 'handy-threads'): ProjectStore {
     async load(id) {
       return (await run<Project>('readonly', (tx) => tx.objectStore(PROJECTS).get(id))) ?? null;
     },
-    async save(project) {
+    async save(project, knownVersions) {
       const { id, name, updatedAt } = project;
-      await run('readwrite', (tx) => {
+      let conflict = false;
+      const write = (tx: IDBTransaction) => {
         tx.objectStore(PROJECTS).put(project);
         tx.objectStore(SUMMARIES).put({ id, name, updatedAt });
+      };
+      await run('readwrite', (tx) => {
+        if (!knownVersions) return write(tx);
+        // Checked and written in one transaction, so no other tab can slip in between.
+        const stored = tx.objectStore(SUMMARIES).get(id);
+        stored.onsuccess = () => {
+          conflict = !knownVersions.has((stored.result as ProjectSummary | undefined)?.updatedAt ?? '');
+          if (!conflict) write(tx);
+        };
       });
+      if (conflict) throw new ConflictError('Changed in another tab');
     },
     async remove(id) {
       await run('readwrite', (tx) => {

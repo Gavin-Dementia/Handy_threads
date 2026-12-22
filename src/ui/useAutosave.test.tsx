@@ -2,13 +2,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { makeProject } from '../core/testing';
-import type { ProjectStore } from '../platform/types';
+import { ConflictError, type ProjectStore } from '../platform/types';
 import { useAutosave } from './useAutosave';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-function setup(save = vi.fn(async (_: unknown) => {})) {
+function setup(save = vi.fn(async (_: unknown): Promise<void> => {})) {
   const store = { save } as unknown as ProjectStore;
   const hook = renderHook(({ project }) => useAutosave(project, store), { initialProps: { project: makeProject() } });
   return { save, ...hook };
@@ -49,6 +49,33 @@ test('reports a failed save', async () => {
   rerender({ project: makeProject({ name: 'a' }) });
   await wait(500);
   expect(result.current.status).toBe('failed');
+});
+test('a late failure does not bring back an older version', async () => {
+  const rejects: ((e: Error) => void)[] = [];
+  const save = vi.fn((_: unknown) => new Promise<void>((resolve, reject) => {
+    if (rejects.length === 0) rejects.push(reject);
+    else resolve();
+  }));
+  const { rerender, unmount } = setup(save);
+  rerender({ project: makeProject({ name: 'old' }) });
+  await wait(500);
+  rerender({ project: makeProject({ name: 'new' }) });
+  await wait(500);
+  rejects[0](new Error('full'));
+  await wait(0);
+  unmount();
+  expect(save.mock.calls.map((c) => (c[0] as { name: string }).name)).toEqual(['old', 'new']);
+});
+test('stops saving after another tab changed the project', async () => {
+  const save = vi.fn(async (_: unknown) => { throw new ConflictError(); });
+  const { rerender, result, unmount } = setup(save);
+  rerender({ project: makeProject({ name: 'a' }) });
+  await wait(500);
+  expect(result.current.status).toBe('conflict');
+  rerender({ project: makeProject({ name: 'b' }) });
+  await wait(500);
+  unmount();
+  expect(save).toHaveBeenCalledTimes(1);
 });
 test('saves at once when leaving the page', () => {
   const { save, rerender, unmount } = setup();

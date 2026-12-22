@@ -75,7 +75,7 @@ export function ProjectList({ store, onOpen, onNew }: Props) {
         <section className="panel ask">
           <p>這台裝置已經有同一件作品。要用檔案裡的「{duplicate.name}」覆蓋，還是另存一份？</p>
           <div className="actions">
-            <button onClick={() => resolveDuplicate(duplicate)}>覆蓋</button>
+            <button onClick={() => resolveDuplicate({ ...duplicate, updatedAt: new Date().toISOString() })}>覆蓋</button>
             <button onClick={() => resolveDuplicate({ ...duplicate, id: newId(), name: `${duplicate.name}（副本）` })}>另存</button>
             <button onClick={() => setDuplicate(null)}>取消</button>
           </div>

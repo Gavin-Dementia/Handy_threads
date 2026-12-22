@@ -12,8 +12,8 @@ test('imports a cropped picture and opens the new project', async ({ page }) => 
   await expect(page.getByLabel('作品名稱')).toHaveValue('cat');
   await page.getByRole('button', { name: '使用這張圖' }).click();
   await expect(page.getByTestId('chart')).toBeVisible();
-  // 100 × 200 picture: twice as tall as wide, so 24 cm wide is 48 stitches × 134 rows
-  await expect(page.getByText('圖案 48 針 × 134 行')).toBeVisible();
+  // 100 × 200 picture: fits 28 cm of height, so 14 cm wide = 28 stitches × 78 rows
+  await expect(page.getByText('圖案 28 針 × 78 行')).toBeVisible();
 });
 
 test('crops by dragging a corner', async ({ page }) => {

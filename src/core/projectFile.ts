@@ -16,6 +16,8 @@ const isPositive = (v: unknown) => isNumber(v) && v > 0;
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isOptionalAmount = (v: unknown) => v === null || (isNumber(v) && v >= 0);
 const isCount = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
+const isPosition = (key: string) => /^-?\d+$/.test(key);
+const isProgress = (v: unknown) => isObject(v) && Object.values(v).every(isCount);
 const isColor = (v: unknown) =>
   Array.isArray(v) && v.length === 3 && v.every((c) => isCount(c) && c <= 255);
 
@@ -39,7 +41,7 @@ function isDesign(value: unknown): value is Design {
     yarns.length <= 256 &&
     yarns.every((y) =>
       isObject(y) && isString(y.id) && isString(y.name) && isString(y.symbol) &&
-      isColor(y.color) && isColor(y.matchColor) &&
+      isColor(y.color) && (y.matchColor === null || isColor(y.matchColor)) &&
       isOptionalAmount(y.ballLengthM) && isOptionalAmount(y.ballsOwned)) &&
     isYarnIndex(value.backgroundIndex) &&
     typeof value.removeIsolated === 'boolean' &&
@@ -48,8 +50,9 @@ function isDesign(value: unknown): value is Design {
     (value.stitchLengthCm === null || isPositive(value.stitchLengthCm)) &&
     (value.construction === 'flat' || value.construction === 'round') &&
     Object.values(edits).every((layer) =>
-      isObject(layer) && isCount(layer.motifCols) && isCount(layer.motifRows) && isObject(layer.cells) &&
-      Object.entries(layer.cells).every(([k, v]) => /^-?\d+,-?\d+$/.test(k) && isYarnIndex(v))) &&
+      isObject(layer) && isCount(layer.motifCols) && isCount(layer.motifRows) && isObject(layer.rows) &&
+      Object.entries(layer.rows).every(([r, row]) =>
+        isPosition(r) && isObject(row) && Object.entries(row).every(([c, yarn]) => isPosition(c) && isYarnIndex(yarn)))) &&
     validateDesign(value as unknown as Design) === null
   );
 }
@@ -70,6 +73,6 @@ export function parseProject(text: string): ParseResult {
     isString(value.id) && value.id !== '' && isString(value.name) && isString(value.updatedAt) &&
     isDesign(value.design) &&
     (value.previousDesign === null || isDesign(value.previousDesign)) &&
-    isObject(value.progress) && Object.values(value.progress).every(isCount);
+    isProgress(value.progress) && isProgress(value.previousProgress);
   return valid ? { ok: true, project: value as unknown as Project } : { ok: false, reason: 'invalid' };
 }

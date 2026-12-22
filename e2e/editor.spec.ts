@@ -147,3 +147,57 @@ test('zooming in keeps painting on the stitch under the pointer', async ({ page 
   await expect.poll(() => isDark(60, 60)).toBe(false);
   expect(await isDark(60 + 40, 60)).toBe(true); // only that stitch
 });
+
+test('a very fast stroke is painted to its end', async ({ page }) => {
+  await createProject(page);
+  const box = (await page.getByTestId('chart').boundingBox())!;
+  const old = await canvasPixel(page, 90, 41);
+  await page.getByRole('button', { name: '畫筆' }).click();
+  await page.getByRole('button', { name: '用 線 B 作畫' }).click();
+  await page.getByTestId('chart').evaluate((el, [x, y]) => {
+    const fire = (type: string, dx: number) => el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, pointerId: 1, button: 0, clientX: x + dx, clientY: y,
+    }));
+    (el as HTMLElement).setPointerCapture = () => {};
+    fire('pointerdown', 10);
+    fire('pointermove', 100);
+    fire('pointerup', 100);
+  }, [box.x, box.y + 41]);
+  await expect.poll(() => canvasPixel(page, 90, 41)).not.toEqual(old);
+});
+
+test('pinching with the fill tool does not fill', async ({ page }) => {
+  await createProject(page);
+  await page.getByRole('button', { name: '填色' }).click();
+  await page.getByRole('button', { name: '用 線 B 作畫' }).click();
+  const before = await motifStitches(page);
+  await page.getByTestId('chart').evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const fire = (type: string, id: number, x: number) => el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, pointerId: id, pointerType: 'touch', button: 0, clientX: box.left + x, clientY: box.top + 20,
+    }));
+    (el as HTMLElement).setPointerCapture = () => {};
+    fire('pointerdown', 1, 20);
+    fire('pointerdown', 2, 80);
+    fire('pointermove', 2, 120);
+    fire('pointerup', 1, 20);
+    fire('pointerup', 2, 120);
+  });
+  await page.waitForTimeout(200);
+  expect(await motifStitches(page)).toBe(before);
+  await expect(page.getByRole('button', { name: '復原' })).toBeDisabled();
+});
+
+test('a second tab cannot overwrite newer work', async ({ page, context }) => {
+  await createProject(page);
+  const second = await context.newPage();
+  await second.goto(page.url());
+  await expect(second.getByTestId('chart')).toBeVisible();
+  await page.getByLabel(/B 大小不變/).check();
+  await expect(page.getByText('已儲存')).toBeVisible();
+  await second.getByRole('button', { name: '照著織' }).click();
+  await second.getByRole('button', { name: '+1 行' }).click();
+  await expect(second.getByText(/在別的分頁/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel(/B 大小不變/)).toBeChecked();
+});
