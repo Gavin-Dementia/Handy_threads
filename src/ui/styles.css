@@ -13,10 +13,11 @@
 * { box-sizing: border-box; min-width: 0; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
-  font: 16px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  /* Latin first: the Chinese fonts have letters of their own. */
+  font: 18px/1.5 "Times New Roman", "DFKai-SB", "BiauKai", "標楷體", "Kaiti TC", "TW-Kai", serif;
 }
 h1, h2, h3, p { margin: 0 0 8px; }
-h1 { font-size: 24px; } h2 { font-size: 19px; } h3 { font-size: 16px; }
+h1 { font-size: 26px; } h2 { font-size: 21px; } h3 { font-size: 18px; }
 button, .file, input, select { font: inherit; color: inherit; }
 button, .file {
   min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px;
@@ -35,15 +36,15 @@ input:not([type=file], [type=checkbox], [type=radio], [type=color]), select {
   width: 100%; min-height: 40px; padding: 6px 8px; background: var(--control);
   border: 1px solid var(--line); border-radius: 6px;
 }
-input[type=checkbox], input[type=radio] { width: 20px; height: 20px; accent-color: var(--red); flex: none; }
+input[type=checkbox], input[type=radio] { width: 23px; height: 23px; accent-color: var(--red); flex: none; }
 input[type=color] { width: 44px; height: 40px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); flex: none; }
 input[aria-invalid=true] { border-color: var(--alert); }
-.error, .warning { color: var(--alert); font-size: 14px; margin: 4px 0; }
-.hint { color: var(--muted); font-size: 14px; }
+.error, .warning { color: var(--alert); font-size: 16px; margin: 4px 0; }
+.hint { color: var(--muted); font-size: 16px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .panel { background: var(--panel); border-radius: 8px; padding: 14px; margin: 0 0 12px; }
-.field { display: block; margin: 0 0 8px; font-size: 14px; }
-.field input { font-size: 16px; }
+.field { display: block; margin: 0 0 8px; font-size: 16px; }
+.field input { font-size: 18px; }
 .field-input { display: flex; align-items: center; gap: 6px; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 0 10px; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 40px; }
@@ -74,7 +75,7 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .auto-colors button { margin-bottom: 8px; }
 
 .top { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--bar); border-bottom: 1px solid var(--line); }
-.top h1 { font-size: 19px; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top h1 { font-size: 21px; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top a { color: inherit; white-space: nowrap; padding: 10px 0; }
 .top button { background: transparent; white-space: nowrap; }
 .bar-switches { display: flex; }
@@ -92,7 +93,7 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .swatch { width: 40px; padding: 0; border-color: var(--muted); }
 /* A dark and a light ring, so that it shows on yarn of any colour. */
 .swatch[aria-pressed=true] { border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--bg); }
-.chart-scroll { height: calc(100dvh - 300px); min-height: 320px; overflow: auto; scrollbar-gutter: stable; background: #141414; margin-bottom: 8px; touch-action: pan-x pan-y; }
+.chart-scroll { height: calc(100dvh - 300px); min-height: 320px; overflow: auto; scrollbar-width: none; background: #141414; margin-bottom: 8px; touch-action: pan-x pan-y; }
 .chart-space { margin: 0 auto; }
 .chart-space canvas { display: block; position: sticky; left: 0; top: 0; }
 .painting { cursor: crosshair; }
@@ -105,21 +106,22 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
   .on-design > * { flex: none; }
   .on-design > .design { flex: 1; min-height: 0; align-items: stretch; }
   .on-design :is(button, .file) { min-height: 36px; padding-block: 5px; }
+  .stage .toolbar button { padding-inline: 8px; }
   .on-design .top { padding-block: 4px; }
   .stage, .design > .tools, .mode-settings, .whole { overflow-y: auto; overscroll-behavior: contain; }
   .stage { padding: 8px 12px; }
   .on-design .chart-scroll { height: calc(100dvh - 250px); }
   /* Bars at the sides like in VS Code, each of which can be hidden. */
-  .design > .tools { flex: none; flex-flow: column nowrap; width: 88px; margin: 0; background: var(--bar); border-right: 1px solid var(--line); }
+  .design > .tools { flex: none; flex-flow: column nowrap; width: 100px; margin: 0; background: var(--bar); border-right: 1px solid var(--line); }
   .design > .tools button { flex: none; min-height: 42px; border-width: 0 0 0 3px; border-color: transparent; background: transparent; color: var(--muted); }
   .design > .tools button:hover { color: var(--ink); background: var(--control); }
   .design > .tools button[aria-pressed=true] { border-color: var(--red); background: var(--control); color: #fff; }
-  .settings { flex: none; width: 340px; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; background: var(--bar); border-left: 1px solid var(--line); }
+  .settings { flex: none; width: 370px; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; background: var(--bar); border-left: 1px solid var(--line); }
   .no-left > .tools, .no-right > .settings { display: none; }
   .mode-settings { flex: 1; min-height: 0; }
   .whole { flex: none; max-height: 70%; }
 }
-@media (min-width: 760px) and (max-width: 1100px) { .settings { width: 300px; } }
+@media (min-width: 760px) and (max-width: 1100px) { .settings { width: 320px; } }
 @media (max-width: 759px) {
   .design { flex-direction: column; padding: 12px; }
   .bar-switches { display: none; }
@@ -132,20 +134,19 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .pages button[aria-pressed=true] { border-color: var(--red) transparent transparent; background: var(--bg); color: #fff; }
 .on-knit { height: 100dvh; display: flex; flex-direction: column; }
 .knit { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px; width: 100%; max-width: 900px; margin: 0 auto; }
-.on-design .chart-scroll { scrollbar-gutter: auto; }
 .knit .chart-scroll { flex: 1; height: auto; min-height: 80px; }
 .back-to-row { position: relative; height: 0; }
 .back-to-row button { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); white-space: nowrap; box-shadow: 0 2px 10px rgb(0 0 0 / .35); }
 .row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.row-head h2 { margin: 0; font-size: 21px; }
-.runs { max-height: 22dvh; overflow-y: auto; font-size: 19px; line-height: 1.7; margin: 4px 0; }
+.row-head h2 { margin: 0; font-size: 23px; }
+.runs { max-height: 22dvh; overflow-y: auto; font-size: 21px; line-height: 1.7; margin: 4px 0; }
 .runs span { display: inline-block; }
 .runs b { font-size: 1.15em; }
 .runs i { display: inline-block; width: 15px; height: 15px; margin-right: 4px; border: 1px solid var(--ink); vertical-align: -2px; }
 .row-actions { display: grid; grid-template-columns: 92px auto 1fr; gap: 8px; align-items: end; padding-bottom: env(safe-area-inset-bottom); }
 .row-actions .field { margin: 0; }
-.row-actions .next { min-height: 64px; font-size: 22px; font-weight: 700; }
-@media (max-width: 759px) { .top { gap: 8px; padding: 4px 12px; font-size: 14px; } .top h1 { font-size: 17px; } }
+.row-actions .next { min-height: 64px; font-size: 24px; font-weight: 700; }
+@media (max-width: 759px) { .top { gap: 8px; padding: 4px 12px; font-size: 16px; } .top h1 { font-size: 19px; } }
 
 .print-view { display: none; }
 @media print {
@@ -159,17 +160,17 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 
 .tools { flex-wrap: wrap; margin-bottom: 8px; }
 .tools button { flex: 1 0 70px; border-radius: 0 !important; padding: 8px 4px; }
-.stitch-icon { height: 26px; width: auto; flex: none; overflow: visible; stroke-linecap: round; stroke-linejoin: round; }
+.stitch-icon { height: 30px; width: auto; flex: none; overflow: visible; stroke-linecap: round; stroke-linejoin: round; }
 .stitch-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; margin-bottom: 12px; }
-.stitch-list button { justify-content: flex-start; gap: 10px; text-align: left; padding: 6px 10px; font-size: 14px; line-height: 1.3; }
+.stitch-list button { justify-content: flex-start; gap: 10px; text-align: left; padding: 6px 10px; font-size: 16px; line-height: 1.3; }
 .stitch-list small { display: block; opacity: .75; }
-.stitch-help { list-style: none; margin: 0 0 6px; padding: 0; font-size: 14px; max-height: 12dvh; overflow-y: auto; }
+.stitch-help { list-style: none; margin: 0 0 6px; padding: 0; font-size: 16px; max-height: 12dvh; overflow-y: auto; }
 .shaping { margin: 2px 0; font-weight: 700; }
 .stitch-list.cable button { flex-direction: column; align-items: flex-start; gap: 4px; }
 button, canvas { -webkit-user-select: none; user-select: none; }
-.stitch-help .stitch-icon { height: 18px; vertical-align: -3px; }
+.stitch-help .stitch-icon { height: 21px; vertical-align: -3px; }
 .labelled { display: flex; align-items: center; gap: 8px; }
-.symbol-table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+.symbol-table { width: 100%; border-collapse: collapse; font-size: 16px; margin: 8px 0; }
 .symbol-table th, .symbol-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; font-weight: 400; }
 .symbol-table thead th { font-weight: 700; }
 .symbol-table .stitch-icon { height: 20px; max-width: 84px; display: block; }
@@ -192,7 +193,7 @@ summary { cursor: pointer; padding: 10px 0; font-weight: 700; }
 .picture-colors i.clear { background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 / 10px 10px; }
 .picture-preview { margin: 0 0 8px; }
 .picture-preview canvas { display: block; max-width: 100%; height: 200px; image-rendering: pixelated; border: 1px solid var(--line); }
-.picture-preview figcaption { font-size: 14px; color: var(--muted); }
+.picture-preview figcaption { font-size: 16px; color: var(--muted); }
 .block-icon { image-rendering: pixelated; }
 .editing { border: 2px solid var(--red); border-radius: 6px; padding: 6px 10px; justify-content: space-between; }
 .menu { position: relative; }

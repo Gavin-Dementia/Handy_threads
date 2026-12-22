@@ -57,7 +57,14 @@ export function screenCellSize(gauge: Gauge, zoom: number, view: View, pixelRati
   const below = (v: number) => Math.floor(v * pixelRatio + 0.001) / pixelRatio;
   // `room` is what a cell may take up at most while the whole chart has to fit.
   const side = (v: number, most = Infinity) => (nearest(v) > most ? below(most) : nearest(v));
-  return { width: side(exact.width, room?.width), height: side(exact.height, room?.height) };
+  const width = side(exact.width, room?.width);
+  const height = side(exact.height, room?.height);
+  if (!room) return { width, height };
+  // When one side had to give way, the other follows; otherwise circles turn into ovals.
+  return {
+    width: Math.min(width, nearest((height * exact.width) / exact.height)),
+    height: Math.min(height, nearest((width * exact.height) / exact.width)),
+  };
 }
 
 export function cellAt(x: number, y: number, grid: Grid, cell: CellSize): { col: number; row: number } | null {
@@ -362,7 +369,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     ctx.fillRect(right + 1, 0, margin, bottom + margin);
     ctx.fillRect(0, bottom + 1, right + margin, margin);
     ctx.fillStyle = options.dark ? '#cccccc' : '#222';
-    ctx.font = '12px sans-serif';
+    ctx.font = '14px "Times New Roman", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const everyCol = labelStep(w, 26);

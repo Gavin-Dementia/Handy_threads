@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { contrast } from '../core/contrast';
 import { makeDesign } from '../core/testing';
 import type { Design, Rgb } from '../core/types';
-import { cellAt, cellSize, drawChart, hidesSymbols, type DrawOptions } from './drawChart';
+import { screenCellSize, cellAt, cellSize, drawChart, hidesSymbols, type DrawOptions } from './drawChart';
 
 /** Records what is painted. */
 function fakeContext() {
@@ -273,4 +273,16 @@ describe('see-through cells of a block', () => {
       expect(calls.filter((c) => c.op === 'fillText' && c.args[0] === 'A')).toHaveLength(1);
     }
   });
+});
+
+test('a chart squeezed into a low or narrow window keeps the proportions of its cells', () => {
+  const gauge = { stitchesPer10cm: 20, rowsPer10cm: 28 };
+  for (const room of [{ width: 9.4, height: 4.66 }, { width: 6.9, height: 99 }, { width: 99, height: 5.9 }]) {
+    const zoom = Math.min(room.width, room.height * 1.4);
+    const { width, height } = screenCellSize(gauge, zoom, 'grid', 1, room);
+    expect(width).toBeLessThanOrEqual(room.width);
+    expect(height).toBeLessThanOrEqual(room.height);
+    // Within what half a pixel can do
+    expect(Math.min(Math.abs(width - height * 1.4), Math.abs(height - width / 1.4))).toBeLessThanOrEqual(0.5);
+  }
 });

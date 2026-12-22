@@ -315,12 +315,12 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, bars, mo
     setArea(null);
   }
 
-  /** Lets go of everything in hand and goes back to selecting. */
+  /** Lets go of everything in hand and goes back to moving the chart. */
   function release() {
     grabbed.current = null;
     track([]);
     setChosenId(null);
-    chooseTool(workspace === 'picture' ? 'block' : 'select');
+    chooseTool('move');
   }
   function deleteSelected() {
     if (chosen) return apply(removePlacement(design, sizeId, chosen.id));

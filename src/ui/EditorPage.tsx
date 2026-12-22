@@ -17,7 +17,7 @@ const isUntouched = ({ design, progress }: Project) =>
 
 /** A window with one side marked, filled while that side is open. */
 const BarIcon = ({ side, open }: { side: 'left' | 'right'; open: boolean }) => (
-  <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+  <svg viewBox="0 0 20 20" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
     <rect x="2" y="3" width="16" height="14" rx="1.5" />
     <rect x={side === 'left' ? 2 : 12} y="3" width="6" height="14" fill={open ? 'currentColor' : 'none'} />
   </svg>

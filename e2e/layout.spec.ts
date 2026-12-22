@@ -140,21 +140,19 @@ test('everything is dark, whatever the system prefers', async ({ page }) => {
 });
 
 test.describe('the keyboard', () => {
-  test('Escape returns to selecting from any tool and lets go of everything', async ({ page }) => {
+  test('Escape returns to moving the chart from any tool and lets go of everything', async ({ page }) => {
     await createProject(page);
     await page.getByRole('button', { name: '選取織圖上的 a' }).click();
     await expect(blocks(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(blocks(page)).toHaveCount(0);
-    await useTool(page, '移動畫面');
-    await page.keyboard.press('Escape');
-    await pressed(page, '選圖塊');
+    await pressed(page, '移動畫面');
     await goTo(page, '上色');
     await useTool(page, '畫筆');
     // Also straight after a switch was clicked
     await page.getByLabel('左右對稱').check();
     await page.keyboard.press('Escape');
-    await pressed(page, '選取');
+    await pressed(page, '移動畫面');
   });
 
   test('Escape drops an unfinished stroke and a copied area', async ({ page }) => {
@@ -184,7 +182,7 @@ test.describe('the keyboard', () => {
     await expect(page.getByText(/點一下織圖就會貼上/)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByText(/點一下織圖就會貼上/)).toHaveCount(0);
-    await pressed(page, '選取');
+    await pressed(page, '移動畫面');
   });
 
   test('Delete removes the chosen block, and typing in a field does not', async ({ page }) => {
@@ -213,7 +211,7 @@ test.describe('the keyboard', () => {
     };
     await drag(2, 6);
     await expect(page.getByText(/用到的針法/)).toBeVisible();
-    await page.keyboard.press('Escape');
+    await useTool(page, '選取');
     await drag(1, 8);
     await page.keyboard.press('Delete');
     await expect(page.getByText(/用到的針法/)).toHaveCount(0);
@@ -223,4 +221,27 @@ test.describe('the keyboard', () => {
     await page.getByRole('button', { name: '上一步' }).click();
     await expect(page.getByText(/用到的針法/)).toBeVisible();
   });
+});
+
+test('the chart has no scroll bars but still scrolls', async ({ page }) => {
+  await createProject(page);
+  for (const mode of ['圖片', '照著織']) {
+    await goTo(page, mode);
+    await zoomIn(page, 4);
+    expect(await frame(page).evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe('none');
+    const top = () => frame(page).evaluate((el) => el.scrollTop);
+    const before = await top();
+    await frame(page).hover();
+    await page.mouse.wheel(0, -80);
+    await expect.poll(top).toBeLessThan(before);
+  }
+});
+
+test('Latin letters are in Times New Roman, Chinese in Kai, also in buttons and fields', async ({ page }) => {
+  await createProject(page);
+  for (const selector of ['body', '.toolbar button', '.settings input', 'h2']) {
+    const { family, size } = await page.locator(selector).first().evaluate((el) => ({ family: getComputedStyle(el).fontFamily, size: parseFloat(getComputedStyle(el).fontSize) }));
+    expect(family, selector).toMatch(/^"Times New Roman", DFKai-SB/);
+    expect(size, selector).toBeGreaterThanOrEqual(18);
+  }
 });
