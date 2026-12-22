@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { copyArea, pasteClip } from './area';
 import { cutsDrawing, resizeBlank, setBlankGauge } from './blank';
 import { buildChart } from './chart';
-import { copyArea, pasteClip } from './clip';
 import { gridSize } from './gauge';
 import { NO_STITCH } from './grid';
 import { applyInk, toggleHighlight, type Ink } from './layers';
@@ -91,7 +91,7 @@ describe('cutsDrawing', () => {
 describe('a paste hanging over the top left corner', () => {
   const block = () => {
     const d = applyInk(makeBlankDesign(), 's', [at(20, 20), at(21, 20), at(20, 21), at(21, 21)], { kind: 'yarn', index: 1 });
-    return copyArea(chart(d).grid, at(20, 20), at(21, 21));
+    return copyArea('color', chart(d), at(20, 20), at(21, 21));
   };
   const pasted = () => pasteClip(makeBlankDesign(), 's', block(), at(-1, -1));
   const painted = (d: Design) => chart(d).grid.cells.reduce((n, yarn) => n + yarn, 0);
