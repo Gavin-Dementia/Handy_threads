@@ -1,3 +1,5 @@
+import type { SymbolSet } from './russian';
+
 export interface Gauge { stitchesPer10cm: number; rowsPer10cm: number }
 export interface Size { id: string; name: string; widthCm: number; heightCm: number }
 /** cells 以列為主，row 0 在最上方；值是 yarns 的索引 */
@@ -27,6 +29,7 @@ export interface Design {
   edits: Record<string, EditLayer>;                    // key：A 用 size.id，B 用 "shared"
   shapes: Record<string, SizeLayer<1>>;                // size.id → 沒有針的格子
   stitches: Record<string, SizeLayer<string>>;         // size.id → 針法符號；麻花只記最左格
+  symbolSet: SymbolSet;                                // 針法符號的畫法
 }
 export interface Project {
   formatVersion: 1; id: string; name: string; updatedAt: string;

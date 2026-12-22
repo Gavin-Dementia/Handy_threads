@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { gridSize } from '../core/gauge';
 import type { Chart } from '../core/chart';
+import { symbolFor } from '../core/russian';
 import { stitchById } from '../core/stitches';
 import type { Project, Size } from '../core/types';
 import { estimateYarn } from '../core/yarn';
 import { chartToPng } from './exportChart';
 import { toHex } from './fields';
-import { StitchIcon } from './StitchPicker';
+import { StitchIcon, SYMBOL_CREDIT } from './StitchPicker';
 
 interface Props {
   project: Project;
@@ -69,9 +70,9 @@ export function PrintView({ project, size, chart, onDone }: Props) {
       {used.length > 0 && (
         <>
           <ul>
-            {used.map((s) => <li key={s.id}><StitchIcon stitch={s} /> {s.name}（{s.abbr}）：{s.hint}</li>)}
+            {used.map((s) => <li key={s.id}><StitchIcon stitch={s} set={design.symbolSet} /> {s.name}（{symbolFor(s, design.symbolSet).abbr}）：{s.hint}</li>)}
           </ul>
-          <p>符號來源：Craft Yarn Council，www.YarnStandards.com</p>
+          <p>{SYMBOL_CREDIT[design.symbolSet]}</p>
         </>
       )}
       {url && <img src={url} alt="織圖" onLoad={() => window.print()} />}

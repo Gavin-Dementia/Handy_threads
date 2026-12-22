@@ -31,7 +31,7 @@ const isLayers = (value: unknown, isMark: (v: unknown) => boolean) =>
 
 /** Adds what older versions of the app did not store yet. */
 export function upgradeProject(project: Project): Project {
-  const upgrade = (design: Design): Design => ({ ...design, shapes: design.shapes ?? {}, stitches: design.stitches ?? {} });
+  const upgrade = (design: Design): Design => ({ ...design, shapes: design.shapes ?? {}, stitches: design.stitches ?? {}, symbolSet: design.symbolSet ?? 'us' });
   return {
     ...project,
     design: upgrade(project.design),
@@ -71,6 +71,7 @@ function isDesign(value: unknown): value is Design {
       isObject(layer) && isCount(layer.motifCols) && isCount(layer.motifRows) && isObject(layer.rows) &&
       Object.entries(layer.rows).every(([r, row]) =>
         isPosition(r) && isObject(row) && Object.entries(row).every(([c, yarn]) => isPosition(c) && isYarnIndex(yarn)))) &&
+    (value.symbolSet === 'us' || value.symbolSet === 'ru') &&
     isLayers(value.shapes, (v) => v === 1) &&
     isLayers(value.stitches, (v) => isString(v) && stitchById(v) !== undefined) &&
     validateDesign(value as unknown as Design) === null

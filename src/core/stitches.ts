@@ -2,6 +2,8 @@
 // Source: Craft Yarn Council of America's www.YarnStandards.com. See THIRD_PARTY_NOTICES.md.
 // Chinese names and hints were written for this project.
 
+import { RUSSIAN_STITCHES } from './russian';
+
 export type StitchGroup = 'basic' | 'decrease' | 'increase' | 'cable';
 export interface StitchPath { d: string; fill: boolean; stroke: boolean }
 export interface Stitch {
@@ -303,6 +305,7 @@ export const STITCHES: Stitch[] = [
       { d: 'M200 0h200L200 100H0z', fill: false, stroke: true },
     ],
   },
+  ...RUSSIAN_STITCHES,
 ];
 
 const BY_ID = new Map(STITCHES.map((s) => [s.id, s]));

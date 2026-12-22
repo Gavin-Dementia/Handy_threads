@@ -146,3 +146,4 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .shaping { margin: 2px 0; font-weight: 700; }
 .stitch-list.cable button { flex-direction: column; align-items: flex-start; gap: 4px; }
 button, canvas { -webkit-user-select: none; user-select: none; }
+.stitch-help .stitch-icon { height: 18px; vertical-align: -3px; }

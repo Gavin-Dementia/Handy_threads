@@ -1,5 +1,6 @@
 import type { CellPosition, PlacedStitch } from '../core/chart';
 import { NO_STITCH } from '../core/grid';
+import { symbolFor } from '../core/russian';
 import { stitchById } from '../core/stitches';
 import type { Design, Gauge, Grid, Rgb } from '../core/types';
 import type { Float } from '../core/yarn';
@@ -124,7 +125,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
       ctx.lineWidth = Math.max(1, h * 0.09);
       // The outline is stretched to the stitch; the pen is not, so lines stay even.
       const place = new DOMMatrix([w / 100, 0, 0, h / 100, s.col * w - vp.x, s.row * h - vp.y]);
-      for (const p of stitch.paths) {
+      for (const p of symbolFor(stitch, design.symbolSet).paths) {
         const path = new Path2D();
         path.addPath(new Path2D(p.d), place);
         if (p.fill) ctx.fill(path);

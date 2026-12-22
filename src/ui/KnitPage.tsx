@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { rowInstruction, rowShaping } from '../core/rows';
+import { symbolFor } from '../core/russian';
 import { stitchById } from '../core/stitches';
 import type { Project, RgbaImage } from '../core/types';
 import { ChartCanvas } from './ChartCanvas';
@@ -7,6 +8,7 @@ import type { EditorAction } from './editorState';
 import { toHex } from './fields';
 import { NumberField } from './NumberField';
 import { shapingText } from './shapingText';
+import { StitchIcon } from './StitchPicker';
 import { useChart } from './useChart';
 
 interface Props {
@@ -91,7 +93,7 @@ export function KnitPage({ project, dispatch, image, sizeId, onSize }: Props) {
         )}
         {rowStitches.length > 0 && (
           <ul className="stitch-help">
-            {rowStitches.map((s) => <li key={s.id}>{s.name}（{s.abbr}）：{s.hint}</li>)}
+            {rowStitches.map((s) => <li key={s.id}><StitchIcon stitch={s} set={design.symbolSet} /> {s.name}（{symbolFor(s, design.symbolSet).abbr}）：{s.hint}</li>)}
           </ul>
         )}
         {row?.direction === 'ltr' && stitches.length > 0 && (

@@ -151,3 +151,19 @@ test('a selection does not outlive the chart it was made on', async ({ page }) =
   await expect(page.getByText(/織片 40 針/)).toBeVisible();
   await expect(page.getByRole('button', { name: '左右翻轉' })).toHaveCount(0);
 });
+
+test('switches to Russian symbols and keeps the choice', async ({ page }) => {
+  await createProject(page);
+  await page.getByRole('button', { name: /針法符號/ }).click();
+  await page.getByRole('button', { name: '俄式' }).click();
+  await expect(page.getByRole('button', { name: '左上二併針（2 п. вместе лиц.）' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '一針放五針（1-to-5，沿用美式）' })).toBeVisible();
+  await page.getByRole('button', { name: '左上二併針（2 п. вместе лиц.）' }).click();
+  const box = (await page.getByTestId('chart').boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + 500);
+  await expect(page.getByText('用到的針法：左上二併針')).toBeVisible();
+  await expect(page.getByText('已儲存')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: /針法符號/ }).click();
+  await expect(page.getByRole('button', { name: '俄式' })).toHaveAttribute('aria-pressed', 'true');
+});

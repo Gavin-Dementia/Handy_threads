@@ -37,7 +37,7 @@ npm run dev
 
 - **顏色**：選一個線色。
 - **織片的外形**：選「沒有針」畫出領口、袖襱或斜邊，「恢復針」可以補回來。針數、用線量和每行說明會跟著變。外形屬於目前的尺寸，可以按「外形套用到其他尺寸」。
-- **針法符號**：從符號表選上針、加減針或麻花。符號也屬於目前的尺寸。
+- **針法符號**：從符號表選上針、加減針或麻花。符號也屬於目前的尺寸。符號表可以切換「美式」和「俄式」，切換只改畫法，不改織法。
 - **搬移圖案**：用「選取」框一塊，再翻轉、複製或移動。只搬顏色，不搬針法符號和外形。
 
 「左右對稱」會同時畫另一半，有方向的針法會自動換成對稱的那一種。
@@ -63,7 +63,7 @@ npm run dev
 
 ## 授權
 
-針法符號來自 [cyc-svgs](https://github.com/leifrogers/cyc-svgs)（MIT），依據 Craft Yarn Council（www.YarnStandards.com）的織圖符號。全文見 `THIRD_PARTY_NOTICES.md`。
+針法符號來自 [cyc-svgs](https://github.com/leifrogers/cyc-svgs)（MIT），依據 Craft Yarn Council（www.YarnStandards.com）的織圖符號。俄式符號依俄文織圖慣例自行繪製。全文見 `THIRD_PARTY_NOTICES.md`。
 
 ## 離線版本
 

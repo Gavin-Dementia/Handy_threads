@@ -295,11 +295,12 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
             aria-pressed={choice.kind === 'stitch' || choice.kind === 'clearStitch'} aria-expanded={picking}
             onClick={() => setPicking(!picking)}
           >
-            針法符號{chosenStitch && <>：<StitchIcon stitch={chosenStitch} /></>}{choice.kind === 'clearStitch' && '：清除'} {picking ? '▲' : '▼'}
+            針法符號{chosenStitch && <>：<StitchIcon stitch={chosenStitch} set={design.symbolSet} /></>}{choice.kind === 'clearStitch' && '：清除'} {picking ? '▲' : '▼'}
           </button>
         </div>
         {picking && (
           <StitchPicker
+            set={design.symbolSet} onSet={(symbolSet) => apply({ ...design, symbolSet })}
             selected={choice.kind === 'stitch' ? choice.id : choice.kind === 'clearStitch' ? null : ''}
             onPick={(id) => { choose({ kind: 'stitch', id }); setPicking(false); }}
             onClear={() => { choose({ kind: 'clearStitch' }); setPicking(false); }}
