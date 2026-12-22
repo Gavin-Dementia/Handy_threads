@@ -15,41 +15,39 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 
 ## 織圖怎麼算出來
 
-織圖不存成結果，每次依序疊上去：
+圖片只在匯入或重新轉換時用到（`convert.ts`、`rasterize.ts`），轉成的格子存在圖塊裡。織圖本身不存，每次依序疊上去：
 
-1. `rasterize.ts`：原圖依密度轉成格子，每格找最接近的線色。
-2. `layout.ts`：依 A／B 模式決定圖案在織片上的位置。
-3. `edits`：手動改的顏色。
-4. `shapes`：沒有針的格子，在格子資料裡是 255。
+1. 底色。
+2. `placements`：由下到上放上圖塊。每個擺放記錄用哪個版本、位置、鏡像和旋轉（`blocks.ts` 的 `stackBlocks`）。
+3. `paint`：直接畫在織片上的顏色。
+4. `shapes`：沒有針的格子，在格子資料裡是 255。圖塊的透明格是 254。
 5. `stitches`：針法符號。碰到沒有針的格子就不顯示。
 6. `highlights`：要描邊的格子。
 
-`chart.ts` 的 `composeChart` 負責第 2 到 6 步。
-
-空白織圖（`source: 'blank'`）沒有圖片，第 1、2 步直接得到整張底色，其餘相同。
+這些都在 `chart.ts` 的 `buildChart`。給它圖塊版本的 id 而不是尺寸的 id，就會得到那個圖塊本身，所以編輯圖塊和編輯織片用同一套工具。
 
 ## 作品資料
 
 型別在 `src/core/types.ts`。
 
-| 欄位 | 以什麼為單位 | 針數改變時 |
-|---|---|---|
-| `edits` | A 模式每個尺寸一份，B 模式共用一份；座標以圖案左上角為原點 | 詢問後清掉 |
-| `shapes` | 每個尺寸一份；座標以織片左上角為原點 | 自動縮放 |
-| `stitches` | 同上；麻花只記最左邊那格 | 詢問後清掉 |
-| `highlights` | 同上 | 自動縮放 |
-
-- 上表是圖片作品的做法。空白織圖改大小時，由 `blank.ts` 把四種標記一起平移，只丟掉被切掉的部分。
+- `pictures`：原圖。`blocks`：圖塊，每個圖塊有幾個版本（一個尺寸一個，加上自訂大小），格子用「顏色、連續幾格」的方式壓縮。
+- `placements`：每個尺寸放了哪些圖塊。位置從右下角算起，單位是針和行。
+- `paint`、`shapes`、`stitches`、`highlights`：每個尺寸一份，座標以織片左上角為原點；麻花只記最左邊那格。織片大小改變時，由 `resize.ts` 一起平移，只丟掉被切掉的部分。
 - 第 0 列在最上面，但顯示給使用者的第 1 行在最下面。
 - 作品檔是含圖片的單一 JSON。匯入時由 `projectFile.ts` 檢查。
-- 新增欄位時要在 `upgradeProject` 補預設值，舊作品才打得開。
+- 目前是第 2 版格式。第 1 版的作品在打開時由 `oldProject.ts` 轉換，外觀每一格都不變；有修改才會存成新格式。圖片無法讀取時不打開，也不覆蓋。
 
 ## 主要檔案
 
 | 檔案 | 內容 |
 |---|---|
 | `core/gauge.ts` | 針數、行數和 500 × 800 上限 |
-| `core/blank.ts` | 空白織圖改大小、改密度，並檢查會不會切掉內容 |
+| `core/blocks.ts` | 圖塊的格子、鏡像、旋轉和疊放 |
+| `core/convert.ts` | 圖片轉成圖塊、重新轉換 |
+| `core/placing.ts` | 擺放、移動、上下層、另存、套用排法 |
+| `core/resize.ts` | 改尺寸和密度，並檢查會不會切掉內容 |
+| `core/checks.ts`、`core/projectFile.ts`、`core/oldProject.ts` | 檢查作品檔、轉換舊作品 |
+| `core/colorClash.ts` | 找出針法和換色互相影響的地方 |
 | `core/layers.ts` | 畫上顏色、外形、針法和高亮 |
 | `core/cells.ts` | 直線、方形、圓形 |
 | `core/area.ts` | 複製、移動、翻轉，顏色、針法和外形共用 |
@@ -64,7 +62,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `ui/EditorPage.tsx` | 目前的模式，以及每個模式的顯示方式 |
 | `ui/modes.ts` | 每個模式有哪些工具、處理哪一種內容 |
 | `ui/DesignView.tsx` | 四個設計模式的織圖和工具 |
-| `ui/PicturePanel.tsx`、`ui/YarnPanel.tsx`、`ui/StitchPicker.tsx` | 圖片、上色、針法的設定 |
+| `ui/BlockPanel.tsx`、`ui/YarnPanel.tsx`、`ui/StitchPicker.tsx` | 圖片、上色、針法的設定 |
 | `ui/WholeProject.tsx`、`ui/DisplayMenu.tsx` | 「整件作品」和「顯示」選單 |
 | `ui/NewProject.tsx`、`ui/BlankForm.tsx` | 選擇從圖片或空白織圖開始 |
 | `ui/KnitPage.tsx` | 照著織 |

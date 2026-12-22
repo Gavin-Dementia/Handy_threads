@@ -54,7 +54,6 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
         <DesignView
           state={state}
           dispatch={dispatch}
-         
           platform={platform}
           sizeId={sizeId}
           onSize={setSizeId}

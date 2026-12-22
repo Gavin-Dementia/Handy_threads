@@ -1,7 +1,7 @@
 # 圖塊設計
 
 日期：2026-12-22
-狀態：已同意，實作中（計畫：`docs/superpowers/plans/2026-12-22-blocks.md`）
+狀態：已完成（計畫：`docs/superpowers/plans/2026-12-22-blocks.md`）
 
 **〔你定的〕** 是使用者選的，其餘是我的提案，可以改。
 
