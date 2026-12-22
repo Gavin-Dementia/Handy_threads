@@ -73,9 +73,8 @@ export function KnitPage({ project, dispatch, image, sizeId, onSize }: Props) {
           <p className="runs" data-testid="runs">
             {row.runs.map((run, i) => (
               <span key={i}>
-                {i > 0 && '、'}
                 <i style={{ background: toHex(design.yarns[run.yarnIndex].color) }} />
-                {design.yarns[run.yarnIndex].name} <b>{run.count}</b>
+                {design.yarns[run.yarnIndex].name} <b>{run.count}</b>{i < row.runs.length - 1 && '、'}
               </span>
             ))}
           </p>
