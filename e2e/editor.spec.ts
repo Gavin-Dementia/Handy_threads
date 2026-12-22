@@ -219,7 +219,14 @@ test('a second tab cannot overwrite newer work', async ({ page, context }) => {
   await expect(second.getByTestId('chart')).toBeVisible();
   await goTo(page, '上色');
   await page.getByRole('button', { name: '嵌花' }).click();
-  await expect(page.getByText('已儲存')).toBeVisible();
+  // The label still says 已儲存 for a moment after the click, so look at what is really stored.
+  await expect.poll(() => second.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open('handy-threads');
+    open.onsuccess = () => {
+      const all = open.result.transaction('projects').objectStore('projects').getAll();
+      all.onsuccess = () => resolve(all.result[0].design.technique);
+    };
+  }))).toBe('intarsia');
   await second.getByRole('button', { name: '照著織' }).click();
   await second.getByRole('button', { name: '+1 行' }).click();
   await expect(second.getByText(/在別的分頁/)).toBeVisible();
