@@ -18,6 +18,11 @@ export interface Stitch {
 
 export const STITCHES: Stitch[] = [
   {
+    id: 'knit', name: '下針', abbr: 'k', group: 'basic', width: 1,
+    hint: '正面織下針，反面織上針',
+    paths: [{ d: 'M50,18V82', fill: false, stroke: true }],
+  },
+  {
     id: 'purl', name: '上針', abbr: 'p', group: 'basic', width: 1,
     hint: '正面織上針，反面織下針',
     paths: [
@@ -305,8 +310,42 @@ export const STITCHES: Stitch[] = [
       { d: 'M200 0h200L200 100H0z', fill: false, stroke: true },
     ],
   },
+  // Six-stitch cables, drawn here after the four-stitch ones.
+  {
+    id: 'c33l', name: '3/3 右上交叉針', abbr: '3/3 LC', group: 'cable', width: 6, mirror: 'c33r',
+    hint: '3 針移到麻花針放前面，織 3 針下針，再織麻花針上的 3 針下針',
+    paths: [
+      { d: 'M150,50L300,100H0ZM450,50L300,0H600Z', fill: false, stroke: true },
+      { d: 'M300,0L600,100H300L0,0Z', fill: false, stroke: true },
+    ],
+  },
+  {
+    id: 'c33r', name: '3/3 左上交叉針', abbr: '3/3 RC', group: 'cable', width: 6, mirror: 'c33l',
+    hint: '3 針移到麻花針放後面，織 3 針下針，再織麻花針上的 3 針下針',
+    paths: [
+      { d: 'M150,50L0,0H300ZM450,50L600,100H300Z', fill: false, stroke: true },
+      { d: 'M300,0H600L300,100H0Z', fill: false, stroke: true },
+    ],
+  },
+  {
+    id: 'c33lp', name: '3/3 右上交叉針（下層上針）', abbr: '3/3 LPC', group: 'cable', width: 6, mirror: 'c33rp',
+    hint: '3 針移到麻花針放前面，織 3 針上針，再織麻花針上的 3 針下針',
+    paths: [
+      { d: 'M150,50L300,100H0ZM450,50L300,0H600Z', fill: true, stroke: false },
+      { d: 'M300,0L600,100H300L0,0Z', fill: false, stroke: true },
+    ],
+  },
+  {
+    id: 'c33rp', name: '3/3 左上交叉針（下層上針）', abbr: '3/3 RPC', group: 'cable', width: 6, mirror: 'c33lp',
+    hint: '3 針移到麻花針放後面，織 3 針下針，再織麻花針上的 3 針上針',
+    paths: [
+      { d: 'M150,50L0,0H300ZM450,50L600,100H300Z', fill: true, stroke: false },
+      { d: 'M300,0H600L300,100H0Z', fill: false, stroke: true },
+    ],
+  },
   ...RUSSIAN_STITCHES,
 ];
 
 const BY_ID = new Map(STITCHES.map((s) => [s.id, s]));
 export const stitchById = (id: string): Stitch | undefined => BY_ID.get(id);
+export const WIDEST_STITCH = Math.max(...STITCHES.map((s) => s.width));

@@ -21,7 +21,7 @@ test('a project survives a round trip', () => {
 
 test('files made before shapes and stitches existed still open', () => {
   const old = JSON.parse(serializeProject(full()));
-  for (const d of [old.design, old.previousDesign]) { delete d.shapes; delete d.stitches; delete d.symbolSet; delete d.outline; delete d.highlights; }
+  for (const d of [old.design, old.previousDesign]) { delete d.shapes; delete d.stitches; delete d.symbolSet; delete d.outline; delete d.highlights; delete d.blank; delete d.symbolStyle; }
   expect(parseProject(JSON.stringify(old))).toEqual({ ok: true, project: full() });
 });
 
@@ -57,6 +57,8 @@ describe('parseProject rejects', () => {
     ['an unknown symbol set', (p) => { p.design.symbolSet = 'xx'; }],
     ['an unknown outline', (p) => { p.design.outline = 'xx'; }],
     ['broken highlights', (p) => { p.design.highlights = { s: 1 }; }],
+    ['an unknown blank stitch', (p) => { p.design.blank = 'xx'; }],
+    ['a broken symbol colour', (p) => { p.design.symbolStyle = { paper: null, ink: [1], glow: [1, 2, 3] }; }],
     ['a broken shape', (p) => { p.design.shapes = { s: { cols: 80, rows: 112, marks: { 0: { x: 1 } } } }; }],
     ['a missing name', (p) => { delete p.name; }],
   ])('%s', (_, change) => {

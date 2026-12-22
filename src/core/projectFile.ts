@@ -1,4 +1,5 @@
 import { MAX_YARN_COUNT } from './grid';
+import { SYMBOL_SETS } from './symbolSets';
 import { stitchById } from './stitches';
 import type { Design, Project } from './types';
 import { validateDesign } from './validate';
@@ -32,7 +33,8 @@ const isLayers = (value: unknown, isMark: (v: unknown) => boolean) =>
 /** Adds what older versions of the app did not store yet. */
 export function upgradeProject(project: Project): Project {
   const upgrade = (design: Design): Design => ({ ...design, shapes: design.shapes ?? {}, stitches: design.stitches ?? {}, symbolSet: design.symbolSet ?? 'us',
-    outline: design.outline ?? 'off', highlights: design.highlights ?? {} });
+    outline: design.outline ?? 'off', highlights: design.highlights ?? {},
+    blank: design.blank ?? 'knit', symbolStyle: design.symbolStyle ?? { paper: null, ink: null, glow: [255, 221, 87] } });
   return {
     ...project,
     design: upgrade(project.design),
@@ -72,7 +74,10 @@ function isDesign(value: unknown): value is Design {
       isObject(layer) && isCount(layer.motifCols) && isCount(layer.motifRows) && isObject(layer.rows) &&
       Object.entries(layer.rows).every(([r, row]) =>
         isPosition(r) && isObject(row) && Object.entries(row).every(([c, yarn]) => isPosition(c) && isYarnIndex(yarn)))) &&
-    (value.symbolSet === 'us' || value.symbolSet === 'ru') &&
+    SYMBOL_SETS.some((set) => set === value.symbolSet) &&
+    (value.blank === 'knit' || value.blank === 'purl') &&
+    isObject(value.symbolStyle) && isColor(value.symbolStyle.glow) &&
+    [value.symbolStyle.paper, value.symbolStyle.ink].every((c) => c === null || isColor(c)) &&
     ['off', 'similar', 'picked'].includes(value.outline as string) &&
     isLayers(value.highlights, (v) => v === 1) &&
     isLayers(value.shapes, (v) => v === 1) &&

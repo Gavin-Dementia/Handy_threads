@@ -30,6 +30,8 @@ export function makeDesign(overrides: Partial<Design> = {}): Design {
     symbolSet: 'us',
     outline: 'off',
     highlights: {},
+    blank: 'knit',
+    symbolStyle: { paper: null, ink: null, glow: [255, 221, 87] },
     ...overrides,
   };
 }

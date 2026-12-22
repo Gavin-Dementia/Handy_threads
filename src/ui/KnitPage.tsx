@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { rowInstruction, rowShaping } from '../core/rows';
-import { symbolFor } from '../core/russian';
+import { symbolFor } from '../core/symbolSets';
 import { stitchById } from '../core/stitches';
 import type { Project, RgbaImage } from '../core/types';
 import { ChartCanvas } from './ChartCanvas';
@@ -60,7 +60,7 @@ export function KnitPage({ project, dispatch, image, sizeId, onSize }: Props) {
           ))}
         </div>
         <label className="check"><input type="checkbox" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
-        <label className="check"><input type="checkbox" checked={pale} onChange={(e) => setPale(e.target.checked)} />淡化底色</label>
+        <label className="check"><input type="checkbox" checked={pale} onChange={(e) => setPale(e.target.checked)} />符號配色</label>
         <div className="zoom">
           <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
           <button aria-label="放大" onClick={() => changeZoom(zoom * 1.4)}>＋</button>
@@ -88,7 +88,7 @@ export function KnitPage({ project, dispatch, image, sizeId, onSize }: Props) {
                     {design.yarns[run.yarnIndex].name}
                   </>
                 )}{' '}
-                {run.stitchId && `${stitchById(run.stitchId)!.name} `}<b>{run.count}</b>{i < row.runs.length - 1 && '、'}
+                {run.stitchId ? `${stitchById(run.stitchId)!.name} ` : run.yarnIndex !== null && design.blank === 'purl' && '上針 '}<b>{run.count}</b>{i < row.runs.length - 1 && '、'}
               </span>
             ))}
           </p>

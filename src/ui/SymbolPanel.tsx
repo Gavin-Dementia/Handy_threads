@@ -1,4 +1,4 @@
-import { RUSSIAN_STITCHES, symbolFor } from '../core/russian';
+import { SYMBOL_SETS, symbolFor } from '../core/symbolSets';
 import { STITCHES, type Stitch } from '../core/stitches';
 import type { Design } from '../core/types';
 import { StitchIcon, SymbolSetSwitch } from './StitchPicker';
@@ -8,18 +8,20 @@ const LINKS = [
   ['https://yarn21.ru/articles/osvaivaem-osnovnye-znaki-v-skhemakh-dlya-vyazaniya/', '俄式：yarn21 基本符號說明（俄文）'],
   ['https://tamica.ru/scheme/', '俄式：Tamica 織圖編輯器，建立格子後會顯示符號（俄文）'],
 ];
-const ONLY_RUSSIAN = new Set(RUSSIAN_STITCHES.map((s) => s.id));
+const BLANKS = [['knit', '下針'], ['purl', '上針']] as const;
 
 function Comparison({ stitches, onPick }: { stitches: Stitch[]; onPick(id: string): void }) {
   return (
     <table className="symbol-table">
-      <thead><tr><th scope="col">針法</th><th scope="col">美式</th><th scope="col">俄式</th></tr></thead>
+      <thead><tr><th scope="col">針法</th><th scope="col">美式</th><th scope="col">俄式</th><th scope="col">日式</th></tr></thead>
       <tbody>
         {stitches.map((s) => (
           <tr key={s.id}>
             <th scope="row"><button aria-label={`選用 ${s.name}`} title={s.hint} onClick={() => onPick(s.id)}>{s.name}</button></th>
-            <td>{ONLY_RUSSIAN.has(s.id) ? '—' : <><StitchIcon stitch={s} set="us" /><small>{s.abbr}</small></>}</td>
-            <td>{symbolFor(s, 'ru').borrowed ? '—' : <><StitchIcon stitch={s} set="ru" /><small>{symbolFor(s, 'ru').abbr}</small></>}</td>
+            {SYMBOL_SETS.map((set) => {
+              const symbol = symbolFor(s, set);
+              return <td key={set}>{symbol.borrowedFrom ? '—' : <><StitchIcon stitch={s} set={set} /><small>{symbol.abbr}</small></>}</td>;
+            })}
           </tr>
         ))}
       </tbody>
@@ -40,6 +42,14 @@ export function SymbolPanel({ design, used, onChange, onPick }: Props) {
     <section className="panel" aria-label="符號對照">
       <h2>針法符號</h2>
       <SymbolSetSwitch set={design.symbolSet} onSet={(symbolSet) => onChange({ ...design, symbolSet })} />
+      <div className="labelled">
+        <span id="blank-label">空白格代表</span>
+        <div className="segmented" role="group" aria-labelledby="blank-label">
+          {BLANKS.map(([id, label]) => (
+            <button key={id} aria-pressed={design.blank === id} onClick={() => onChange({ ...design, blank: id })}>{label}</button>
+          ))}
+        </div>
+      </div>
       {used.length > 0
         ? <Comparison stitches={used} onPick={onPick} />
         : <p className="hint">這張圖還沒有針法符號。打開對照表，按針法名稱就能選來畫。</p>}

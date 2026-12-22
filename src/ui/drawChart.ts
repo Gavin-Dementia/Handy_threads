@@ -1,7 +1,7 @@
 import type { CellPosition, PlacedStitch } from '../core/chart';
 import { areSimilar, lineColor, mix, strongestInk } from '../core/contrast';
 import { NO_STITCH } from '../core/grid';
-import { symbolFor } from '../core/russian';
+import { symbolFor } from '../core/symbolSets';
 import { stitchById } from '../core/stitches';
 import type { Design, Gauge, Grid, Rgb } from '../core/types';
 import type { Float } from '../core/yarn';
@@ -43,7 +43,7 @@ export function cellAt(x: number, y: number, grid: Grid, cell: CellSize): { col:
 /** Marks places without a stitch. */
 const MISSING: Rgb = [154, 160, 166];
 const WHITE: Rgb = [255, 255, 255];
-const PALE = 0.55;
+export const PALE = 0.55;
 /** Contrast of the lines around every stitch and every tenth stitch. */
 const THIN_LINE = 1.7;
 const THICK_LINE = 3.5;
@@ -65,24 +65,39 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
   const c1 = Math.min(cols, Math.ceil((vp.x + vp.width) / w));
   const r0 = Math.max(0, Math.floor(vp.y / h));
   const r1 = Math.min(rows, Math.ceil((vp.y + vp.height) / h));
-  const shades = design.yarns.map((y) => (view === 'symbol' ? mix(y.color, WHITE, PALE) : y.color));
   // The symbol view leaves missing stitches as blank paper; elsewhere grey tells them from white yarn.
-  const missing = view === 'symbol' ? WHITE : MISSING;
-  const shadeOf = (value: number) => (value === NO_STITCH ? missing : shades[value]);
-  const colors = shades.map(css);
-  const inks = shades.map((c) => css(strongestInk(c)));
+  const style = view === 'symbol' ? design.symbolStyle : null;
+  const glowing = style && design.outline === 'picked' ? highlight : null;
+  const GLOW = 256;
+  /** Cells with the same key look the same. */
+  const keyAt = (i: number) => (glowing?.[i] && cells[i] !== NO_STITCH ? GLOW : cells[i]);
+  const shadeOf = (key: number): Rgb => {
+    if (key === GLOW) return style!.glow;
+    if (key === NO_STITCH) return style ? WHITE : MISSING;
+    const { color } = design.yarns[key];
+    return style ? (style.paper ?? mix(color, WHITE, PALE)) : color;
+  };
+  const looks = new Map<number, { fill: string; ink: string }>();
+  const lookAt = (i: number) => {
+    const key = keyAt(i);
+    let look = looks.get(key);
+    if (!look) {
+      const shade = shadeOf(key);
+      look = { fill: css(shade), ink: css(style?.ink ?? strongestInk(shade)) };
+      looks.set(key, look);
+    }
+    return look;
+  };
 
   ctx.clearRect(0, 0, vp.width, vp.height);
   for (let r = r0; r < r1; r++) {
     for (let c = c0; c < c1; ) {
-      const yarn = cells[r * cols + c];
+      const i = r * cols + c;
+      const key = keyAt(i);
       let end = c + 1;
-      while (end < c1 && cells[r * cols + end] === yarn) end++;
-      if (yarn !== NO_STITCH) {
-        ctx.fillStyle = colors[yarn];
-        ctx.fillRect(X(c), Y(r), X(end) - X(c), Y(r + 1) - Y(r));
-      } else if (lined) {
-        ctx.fillStyle = css(missing);
+      while (end < c1 && keyAt(r * cols + end) === key) end++;
+      if (key !== NO_STITCH || lined) {
+        ctx.fillStyle = lookAt(i).fill;
         ctx.fillRect(X(c), Y(r), X(end) - X(c), Y(r + 1) - Y(r));
       }
       c = end;
@@ -105,7 +120,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
       for (let c = c0; c < c1; c++) {
         const yarn = cells[r * cols + c];
         if (yarn === NO_STITCH || covered.has(r * cols + c) || !design.yarns[yarn].symbol) continue;
-        ctx.fillStyle = inks[yarn];
+        ctx.fillStyle = lookAt(r * cols + c).ink;
         ctx.fillText(design.yarns[yarn].symbol, (c + 0.5) * w - vp.x, (r + 0.5) * h - vp.y);
       }
     }
@@ -126,8 +141,8 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
         const from = Math.min(r, rows - 1) * cols;
         for (let c = c0; c < c1; ) {
           let end = c + 1;
-          while (end < c1 && cells[from + end] === cells[from + c]) end++;
-          add(cells[from + c], X(c), Y(r) + 0.5, X(end), Y(r) + 0.5);
+          while (end < c1 && keyAt(from + end) === keyAt(from + c)) end++;
+          add(keyAt(from + c), X(c), Y(r) + 0.5, X(end), Y(r) + 0.5);
           c = end;
         }
       }
@@ -136,8 +151,8 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
         const at = Math.min(c, cols - 1);
         for (let r = r0; r < r1; ) {
           let end = r + 1;
-          while (end < r1 && cells[end * cols + at] === cells[r * cols + at]) end++;
-          add(cells[r * cols + at], X(c) + 0.5, Y(r), X(c) + 0.5, Y(end));
+          while (end < r1 && keyAt(end * cols + at) === keyAt(r * cols + at)) end++;
+          add(keyAt(r * cols + at), X(c) + 0.5, Y(r), X(c) + 0.5, Y(end));
           r = end;
         }
       }
@@ -158,7 +173,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     for (const s of stitches) {
       const stitch = stitchById(s.id);
       if (!stitch || s.row < r0 || s.row >= r1 || s.col >= c1 || s.col + stitch.width <= c0) continue;
-      const ink = inks[cells[s.row * cols + s.col]];
+      const { ink } = lookAt(s.row * cols + s.col);
       ctx.fillStyle = ink;
       ctx.strokeStyle = ink;
       ctx.lineWidth = Math.max(1, h * 0.09);
@@ -183,7 +198,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     };
     const byInk = new Map<string, [number, number, number, number][]>();
     const add = (i: number, j: number, ...piece: [number, number, number, number]) => {
-      const ink = strongestInk(shadeOf(cells[i]), shadeOf(cells[j]))[0] === 0 ? '#000' : '#fff';
+      const ink = strongestInk(shadeOf(keyAt(i)), shadeOf(keyAt(j)))[0] === 0 ? '#000' : '#fff';
       byInk.set(ink, byInk.get(ink) ?? []);
       byInk.get(ink)!.push(piece);
     };

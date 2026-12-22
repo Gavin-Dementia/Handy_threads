@@ -1,6 +1,6 @@
 import { setCells, type CellPosition } from './chart';
 import { gridSize } from './gauge';
-import { stitchById } from './stitches';
+import { stitchById, WIDEST_STITCH } from './stitches';
 import type { Design, SizeLayer } from './types';
 
 /** What a drawing tool puts on the cells it covers. */
@@ -17,8 +17,6 @@ export interface InkOptions {
   /** Places wide stitches only where the area covers them completely. */
   whole?: boolean;
 }
-
-const WIDEST = 5;
 
 function fabric(design: Design, sizeId: string) {
   const size = design.sizes.find((s) => s.id === sizeId);
@@ -70,7 +68,7 @@ export function applyInk(
 
 /** Drops stitches of one row that touch the given columns, including cables starting further left. */
 function removeOverlaps(row: Record<string, string>, col: number, width: number) {
-  for (let c = col - WIDEST + 1; c < col + width; c++) {
+  for (let c = col - WIDEST_STITCH + 1; c < col + width; c++) {
     const id = row[c];
     if (id !== undefined && c + (stitchById(id)?.width ?? 1) > col) delete row[c];
   }

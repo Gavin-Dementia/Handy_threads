@@ -1,3 +1,4 @@
+import { DEFAULT_STYLE } from './SymbolStyleBar';
 import { extractPalette } from '../core/palette';
 import type { Project, RgbaImage, Yarn } from '../core/types';
 import { newId } from '../platform/id';
@@ -83,6 +84,8 @@ export function newProject(name: string, imageDataUrl: string, image: RgbaImage)
       symbolSet: 'us',
       outline: 'off',
       highlights: {},
+      blank: 'knit',
+      symbolStyle: DEFAULT_STYLE,
     },
     previousDesign: null,
     previousProgress: {},

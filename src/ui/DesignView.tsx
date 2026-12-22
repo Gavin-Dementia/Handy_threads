@@ -21,6 +21,7 @@ import { PrintView } from './PrintView';
 import { SettingsPanel } from './SettingsPanel';
 import { StitchIcon, StitchPicker } from './StitchPicker';
 import { SymbolPanel } from './SymbolPanel';
+import { SymbolStyleBar } from './SymbolStyleBar';
 import { useChart } from './useChart';
 import { YarnPanel } from './YarnPanel';
 
@@ -312,7 +313,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
         </div>
         {picking && (
           <StitchPicker
-            set={design.symbolSet} onSet={(symbolSet) => apply({ ...design, symbolSet })}
+            set={design.symbolSet} blank={design.blank} onSet={(symbolSet) => apply({ ...design, symbolSet })}
             selected={choice.kind === 'stitch' ? choice.id : choice.kind === 'clearStitch' ? null : ''}
             onPick={(id) => { choose({ kind: 'stitch', id }); setPicking(false); }}
             onClear={() => { choose({ kind: 'clearStitch' }); setPicking(false); }}
@@ -347,15 +348,17 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
           {chart.highlight && <button onClick={() => apply(clearHighlight(design, sizeId))}>清除高亮</button>}
         </div>
 
+        {view === 'symbol' && <SymbolStyleBar design={design} onChange={apply} />}
+
         {exportFailed && <p role="alert" className="error">無法產生圖片，裝置的記憶體可能不足。</p>}
         {printing && (
           <PrintView
-            project={project} size={size} chart={chart}
+            project={project} size={size} chart={chart} view={view === 'symbol' ? 'symbol' : 'grid'}
             onDone={(failure) => { setPrinting(false); setExportFailed(failure); }}
           />
         )}
         <p><span>織片 {layout.cols} 針 × {layout.rows} 行</span>　<span>圖案 {layout.motifCols} 針 × {layout.motifRows} 行</span></p>
-        {usedStitches.length > 0 && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}</p>}
+        {usedStitches.length > 0 && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
         {hiddenMode && <p className="hint">{`${hiddenMode} 模式的手動修改還留著，切回 ${hiddenMode} 就會出現。`}</p>}
         {layout.overflow && <p className="warning">圖案超出織片，超出的部分不會織到。請縮小圖案或調整位置。</p>}
         {layout.oddMargin && <p className="warning">左右留白相差 1 針，多的一針在右邊。織片寬度加或減 1 針就能對稱。</p>}

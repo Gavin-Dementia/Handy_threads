@@ -1,4 +1,4 @@
-import type { SymbolSet } from './russian';
+import type { SymbolSet } from './symbolSets';
 
 export interface Gauge { stitchesPer10cm: number; rowsPer10cm: number }
 export interface Size { id: string; name: string; widthCm: number; heightCm: number }
@@ -19,6 +19,8 @@ export interface Motif { baseSizeId: string; widthCm: number; topCm: number; off
 export interface EditLayer { motifCols: number; motifRows: number; rows: Record<string, Record<string, number>> }
 /** marks[row][col]，以整張織圖左上角為原點；cols、rows 是畫的當時的針數和行數 */
 export interface SizeLayer<T> { cols: number; rows: number; marks: Record<string, Record<string, T>> }
+/** 「符號」畫面的顏色；paper、ink 為 null 表示淡化線色、自動 */
+export interface SymbolStyle { paper: Rgb | null; ink: Rgb | null; glow: Rgb }
 export interface Design {
   imageDataUrl: string; imageAspect: number;           // 裁切後的高 ÷ 寬
   gauge: Gauge; sizes: Size[]; mode: MotifMode; motif: Motif;
@@ -32,6 +34,8 @@ export interface Design {
   symbolSet: SymbolSet;                                // 針法符號的畫法
   outline: 'off' | 'similar' | 'picked';               // 描邊：關、相近顏色、選的部分
   highlights: Record<string, SizeLayer<1>>;            // size.id → 要描邊的格子
+  blank: 'knit' | 'purl';                              // 沒有符號的格子是什麼針
+  symbolStyle: SymbolStyle;
 }
 export interface Project {
   formatVersion: 1; id: string; name: string; updatedAt: string;

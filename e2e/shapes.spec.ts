@@ -155,17 +155,17 @@ test('a selection does not outlive the chart it was made on', async ({ page }) =
 test('switches to Russian symbols and keeps the choice', async ({ page }) => {
   await createProject(page);
   await page.getByRole('button', { name: /針法符號/ }).click();
-  await page.getByRole('region', { name: '針法符號表' }).getByRole('button', { name: '俄式' }).click();
+  await page.getByRole('region', { name: '針法符號表' }).getByRole('button', { name: '俄式', exact: true }).click();
   await expect(page.getByRole('button', { name: '左上二併針（2 п. вместе лиц.）' })).toBeVisible();
   await expect(page.getByRole('button', { name: '一針放五針（1-to-5，沿用美式）' })).toBeVisible();
   await page.getByRole('button', { name: '左上二併針（2 п. вместе лиц.）' }).click();
   const box = (await page.getByTestId('chart').boundingBox())!;
   await page.mouse.click(box.x + 20, box.y + 500);
-  await expect(page.getByText('用到的針法：左上二併針')).toBeVisible();
+  await expect(page.getByText('用到的針法：左上二併針。')).toBeVisible();
   await expect(page.getByText('已儲存')).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: /針法符號/ }).click();
-  await expect(page.getByRole('region', { name: '針法符號表' }).getByRole('button', { name: '俄式' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: '針法符號表' }).getByRole('button', { name: '俄式', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('highlights a tapped shape or a selected area, and keeps it', async ({ page }) => {
@@ -209,4 +209,43 @@ test('the symbol column compares both systems and picks a stitch', async ({ page
   await expect(page.getByText('用到的針法：上針')).toBeVisible();
   await ink(page, '用 線 B 作畫');
   await expect(page.getByRole('button', { name: '格子', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Japanese style: white paper, own colours, empty means purl', async ({ page }) => {
+  await createProject(page);
+  const column = page.getByRole('region', { name: '符號對照' });
+  await column.getByRole('button', { name: '日式' }).click();
+  await column.getByRole('group', { name: '空白格代表' }).getByRole('button', { name: '上針' }).click();
+  await column.getByText('完整對照表').click();
+  await column.getByRole('button', { name: '選用 下針', exact: true }).click();
+  await page.getByRole('button', { name: '白底' }).click();
+  const box = (await page.getByTestId('chart').boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + 300);
+  await expect(page.getByText('用到的針法：下針。空白格＝上針')).toBeVisible();
+  const color = async (name: string, hex: string) => {
+    await page.getByLabel(name).evaluate((el, v) => {
+      (el as HTMLInputElement).value = v;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, hex);
+  };
+  await color('符號顏色', '#fafafa');
+  await expect(page.getByText(/符號顏色和底色太接近/)).toBeVisible();
+  await color('符號顏色', '#0000c8');
+  await expect(page.getByText(/符號顏色和底色太接近/)).toHaveCount(0);
+  await color('高亮顏色', '#00ff00');
+  await tool(page, '選取');
+  await drag(page, 100, 100, 200, 200);
+  await page.getByRole('button', { name: '高亮這塊' }).click();
+  const green = () => page.getByTestId('chart').evaluate((el) => {
+    const { data } = (el as HTMLCanvasElement).getContext('2d')!.getImageData(140, 140, 20, 20);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] === 0 && data[i + 1] === 255 && data[i + 2] === 0) n++;
+    return n;
+  });
+  await expect.poll(green).toBeGreaterThan(50);
+  await expect(page.getByText('已儲存')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: '符號', exact: true }).click();
+  await expect(page.getByLabel('符號顏色')).toHaveValue('#0000c8');
+  await expect.poll(green).toBeGreaterThan(50);
 });

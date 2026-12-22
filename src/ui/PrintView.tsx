@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { gridSize } from '../core/gauge';
 import type { Chart } from '../core/chart';
-import { symbolFor } from '../core/russian';
+import { symbolFor } from '../core/symbolSets';
 import { stitchById } from '../core/stitches';
 import type { Project, Size } from '../core/types';
 import { estimateYarn } from '../core/yarn';
@@ -14,11 +14,12 @@ interface Props {
   project: Project;
   size: Size;
   chart: Chart;
+  view: 'grid' | 'symbol';
   onDone(failed: boolean): void;
 }
 
 /** Only visible on paper. Opens the print dialog as soon as the chart is ready. */
-export function PrintView({ project, size, chart, onDone }: Props) {
+export function PrintView({ project, size, chart, view, onDone }: Props) {
   const { grid } = chart;
   const used = [...new Set(chart.stitches.map((s) => s.id))].map((id) => stitchById(id)!);
   const { design } = project;
@@ -27,7 +28,7 @@ export function PrintView({ project, size, chart, onDone }: Props) {
   useEffect(() => {
     let made = '';
     let current = true;
-    chartToPng(chart, design, true).then(
+    chartToPng(chart, design, true, view).then(
       (blob) => {
         if (!current) return;
         made = URL.createObjectURL(blob);
@@ -72,6 +73,7 @@ export function PrintView({ project, size, chart, onDone }: Props) {
           <ul>
             {used.map((s) => <li key={s.id}><StitchIcon stitch={s} set={design.symbolSet} /> {s.name}（{symbolFor(s, design.symbolSet).abbr}）：{s.hint}</li>)}
           </ul>
+          <p>空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>
           <p>{SYMBOL_CREDIT[design.symbolSet]}</p>
         </>
       )}

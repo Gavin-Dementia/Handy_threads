@@ -90,3 +90,9 @@ test('names stitches, explains them, and warns about wrong-side rows', () => {
   expect(screen.getByText(/2 針一起織下針/)).toBeInTheDocument();
   expect(screen.getByText(/反面行/)).toBeInTheDocument();
 });
+
+test('empty cells are called purl when the chart says so', () => {
+  const d = applyInk({ ...design, blank: 'purl' }, 's', [{ col: 0, row: 110 }], { kind: 'stitch', id: 'knit' });
+  render(<Harness use={d} progress={{ s: 1 }} />);
+  expect(screen.getByTestId('runs')).toHaveTextContent('灰 下針 1、灰 上針 29');
+});

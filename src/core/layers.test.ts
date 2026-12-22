@@ -119,3 +119,8 @@ describe('highlight', () => {
     expect(lit(fitShapes({ ...d, gauge: thick }))).toBe(28 * 80);
   });
 });
+
+test('a six-stitch cable is replaced when its last stitch is touched', () => {
+  const d = applyInk(applyInk(makeDesign(), 's', [c(10, 4)], stitch('c33l')), 's', [c(15, 4)], stitch('purl'));
+  expect(chart(d).stitches).toEqual([{ col: 15, row: 4, id: 'purl' }]);
+});

@@ -1,8 +1,8 @@
-import { symbolFor, type SymbolSet } from '../core/russian';
+import { symbolFor, type SymbolSet } from '../core/symbolSets';
 import { STITCHES, type Stitch, type StitchGroup } from '../core/stitches';
 
 const GROUPS: [StitchGroup, string][] = [['basic', '基本'], ['decrease', '減針'], ['increase', '加針'], ['cable', '麻花']];
-const SETS: [SymbolSet, string][] = [['us', '美式'], ['ru', '俄式']];
+const SETS: [SymbolSet, string][] = [['us', '美式'], ['ru', '俄式'], ['jp', '日式']];
 
 export function StitchIcon({ stitch, set }: { stitch: Stitch; set: SymbolSet }) {
   return (
@@ -24,27 +24,29 @@ export function SymbolSetSwitch({ set, onSet }: { set: SymbolSet; onSet(set: Sym
 
 export const SYMBOL_CREDIT: Record<SymbolSet, string> = {
   us: '符號來源：Craft Yarn Council，www.YarnStandards.com',
+  jp: '日式符號依 JIS L 0201 的畫法繪製；沿用美式的符號來源：Craft Yarn Council，www.YarnStandards.com',
   ru: '俄式符號依俄文織圖慣例繪製；沿用美式的符號來源：Craft Yarn Council，www.YarnStandards.com',
 };
 
 interface Props {
   set: SymbolSet;
+  blank: 'knit' | 'purl';
   selected: string | null;
   onSet(set: SymbolSet): void;
   onPick(id: string): void;
   onClear(): void;
 }
 
-export function StitchPicker({ set, selected, onSet, onPick, onClear }: Props) {
+export function StitchPicker({ set, blank, selected, onSet, onPick, onClear }: Props) {
   return (
     <section className="panel" aria-label="針法符號表">
-      <p className="hint">選一個符號，再到織圖上點或拖。沒有符號的格子就是一般的平針。</p>
+      <p className="hint">選一個符號，再到織圖上點或拖。空白格目前代表{blank === 'purl' ? '上針' : '下針'}，可在「針法符號」欄更改。</p>
       <div className="toolbar">
         <SymbolSetSwitch set={set} onSet={onSet} />
         <button aria-pressed={selected === null} onClick={onClear}>清除符號</button>
       </div>
       {set === 'ru' && (
-        <p className="hint">俄式沒有統一標準，不同雜誌會有出入，請以那張圖附的說明為準。下針在俄文織圖常寫成直線「|」，這裡留空白。</p>
+        <p className="hint">俄式沒有統一標準，不同雜誌會有出入，請以那張圖附的說明為準。</p>
       )}
       {GROUPS.map(([group, title]) => (
         <div key={group}>
@@ -52,7 +54,7 @@ export function StitchPicker({ set, selected, onSet, onPick, onClear }: Props) {
           <div className={`stitch-list ${group}`}>
             {STITCHES.filter((s) => s.group === group).map((s) => {
               const symbol = symbolFor(s, set);
-              const abbr = symbol.borrowed ? `${symbol.abbr}，沿用美式` : symbol.abbr;
+              const abbr = symbol.borrowedFrom ? `${symbol.abbr}，沿用${symbol.borrowedFrom === 'us' ? '美式' : '俄式'}` : symbol.abbr;
               return (
                 <button key={s.id} title={s.hint} aria-label={`${s.name}（${abbr}）`} aria-pressed={selected === s.id} onClick={() => onPick(s.id)}>
                   <StitchIcon stitch={s} set={set} />

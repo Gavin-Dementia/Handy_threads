@@ -2,8 +2,6 @@
 // V joins stitches knitwise, Λ purlwise, < and > through the back loop; a digit says how many.
 import type { Stitch, StitchPath } from './stitches';
 
-export type SymbolSet = 'us' | 'ru';
-
 const line = (d: string): StitchPath => ({ d, fill: false, stroke: true });
 const solid = (d: string): StitchPath => ({ d, fill: true, stroke: false });
 const dot = (x: number, y: number, r: number) =>
@@ -35,6 +33,7 @@ function cable(front: number, back: number, leans: 'left' | 'right', purlBack: b
 }
 
 export const RUSSIAN: Record<string, { paths: StitchPath[]; abbr: string }> = {
+  knit: { paths: [line('M50,18V82')], abbr: 'лиц.' },
   purl: { paths: [line('M18,50H82')], abbr: 'изн.' },
   k1tbl: { paths: [line('M80,24L20,50L80,76')], abbr: 'лиц. скрещ.' },
   p1tbl: { paths: [line('M20,24L80,50L20,76')], abbr: 'изн. скрещ.' },
@@ -54,7 +53,7 @@ export const RUSSIAN: Record<string, { paths: StitchPath[]; abbr: string }> = {
   p3tog: { paths: [TENT, three(50, 72)], abbr: '3 п. вместе изн.' },
   m1l: { paths: [line('M78,14L24,38L78,62'), line('M14,74Q50,100 86,74')], abbr: '1 лиц. скрещ. из протяжки' },
   m1p: { paths: [line('M22,14L76,38L22,62'), line('M14,74Q50,100 86,74')], abbr: '1 изн. скрещ. из протяжки' },
-  ...Object.fromEntries([[1, 1], [2, 1], [2, 2]].flatMap(([front, back]) =>
+  ...Object.fromEntries([[1, 1], [2, 1], [2, 2], [3, 3]].flatMap(([front, back]) =>
     (['l', 'r', 'lp', 'rp'] as const).map((kind) => [
       `c${front}${back}${kind}`,
       {
@@ -64,7 +63,7 @@ export const RUSSIAN: Record<string, { paths: StitchPath[]; abbr: string }> = {
     ]))),
 };
 
-/** Common in Russian charts and missing from the American list; both sets draw them alike. */
+/** Common in Russian charts and missing from the American list; other sets borrow the drawing. */
 export const RUSSIAN_STITCHES: Stitch[] = [
   {
     id: 'garter', name: '起伏針', abbr: 'платочная', group: 'basic', width: 1,
@@ -88,18 +87,3 @@ export const RUSSIAN_STITCHES: Stitch[] = [
     hint: '掛 1 針，下一行從後側入針扭織，不留洞，加 1 針', paths: [line('M28,24V58a22,22 0 0 0 44,0V24M22,10H78')],
   },
 ];
-
-export interface StitchSymbol {
-  paths: StitchPath[];
-  abbr: string;
-  /** The Russian set has no symbol of its own, so the American one is shown. */
-  borrowed: boolean;
-}
-
-const EXTRA = new Set(RUSSIAN_STITCHES.map((s) => s.id));
-
-export function symbolFor(stitch: Stitch, set: SymbolSet): StitchSymbol {
-  const russian = set === 'ru' ? RUSSIAN[stitch.id] : undefined;
-  if (russian) return { ...russian, borrowed: false };
-  return { paths: stitch.paths, abbr: stitch.abbr, borrowed: set === 'ru' && !EXTRA.has(stitch.id) };
-}

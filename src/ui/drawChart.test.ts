@@ -110,3 +110,27 @@ describe('contrast', () => {
     expect(fills('symbol')).toContain('rgb(223,157,166)');
   });
 });
+
+describe('symbol view colours', () => {
+  const plain = makeDesign();
+  const design = makeDesign({ yarns: plain.yarns.map((y) => ({ ...y, symbol: 'A' })), symbolStyle: { paper: [250, 250, 240], ink: [0, 0, 200], glow: [255, 200, 0] } });
+  const run = (o: Partial<DrawOptions>, d: Design = design) => {
+    const { ctx, calls } = fakeContext();
+    drawChart(ctx, grid, d, { zoom: 14, view: 'symbol', symbols: true, ...o });
+    return calls;
+  };
+  const fills = (calls: ReturnType<typeof run>) => calls.filter((c) => c.op === 'fillRect').map((c) => c.fill);
+  test('use the chosen paper and ink, only in the symbol view', () => {
+    expect(fills(run({}))).toContain('rgb(250,250,240)');
+    expect(run({}).some((c) => c.op === 'fillText' && c.fill === 'rgb(0,0,200)')).toBe(true);
+    expect(fills(run({ view: 'grid' }))).not.toContain('rgb(250,250,240)');
+    expect(run({ view: 'grid' }).some((c) => c.fill === 'rgb(0,0,200)')).toBe(false);
+  });
+  test('picked parts are filled with the highlight colour, even within one yarn', () => {
+    const highlight = new Uint8Array(400);
+    highlight[45] = 1;
+    expect(fills(run({ highlight }, { ...design, outline: 'picked' }))).toContain('rgb(255,200,0)');
+    expect(fills(run({ highlight }, { ...design, outline: 'off' }))).not.toContain('rgb(255,200,0)');
+    expect(fills(run({ highlight, view: 'grid' }, { ...design, outline: 'picked' }))).not.toContain('rgb(255,200,0)');
+  });
+});
