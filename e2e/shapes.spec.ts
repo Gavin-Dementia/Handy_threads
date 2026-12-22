@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createProject } from './helpers';
+import { chartBox, createProject } from './helpers';
 
 const total = async (page: Page) => {
   const texts = await page.getByText(/^[\d,]+ 針，約/).allTextContents();
   return texts.reduce((sum, t) => sum + Number(t.split(' ')[0].replaceAll(',', '')), 0);
 };
 const drag = async (page: Page, x1: number, y1: number, x2: number, y2: number) => {
-  const box = (await page.getByTestId('chart').boundingBox())!;
+  const box = await chartBox(page);
   await page.mouse.move(box.x + x1, box.y + y1);
   await page.mouse.down();
   await page.mouse.move(box.x + x2, box.y + y2, { steps: 4 });
@@ -67,7 +67,7 @@ test('moves, copies and flips a selected area', async ({ page }) => {
   await page.getByRole('button', { name: '左右翻轉' }).click();
   await expect.poll(black).toBe(before);
   await page.getByRole('button', { name: '移動選取' }).click();
-  const box = (await page.getByTestId('chart').boundingBox())!;
+  const box = await chartBox(page);
   await page.mouse.click(box.x + 60, box.y + 480);
   await expect.poll(black).toBe(before);
   await drag(page, 25, 455, 95, 505);
@@ -81,7 +81,7 @@ test('places a cable from the symbol list, and it survives a reload', async ({ p
   await page.getByRole('button', { name: /針法符號/ }).click();
   await expect(page.getByRole('region', { name: '針法符號表' }).getByText(/Craft Yarn Council/)).toBeVisible();
   await page.getByRole('button', { name: /2\/2 右上交叉針（2\/2 LC）/ }).click();
-  const box = (await page.getByTestId('chart').boundingBox())!;
+  const box = await chartBox(page);
   await page.mouse.click(box.x + 20, box.y + 500);
   await expect(page.getByText('用到的針法：2/2 右上交叉針')).toBeVisible();
   await expect(page.getByText('已儲存')).toBeVisible();
@@ -159,7 +159,7 @@ test('switches to Russian symbols and keeps the choice', async ({ page }) => {
   await expect(page.getByRole('button', { name: '左上二併針（2 п. вместе лиц.）' })).toBeVisible();
   await expect(page.getByRole('button', { name: '一針放五針（1-to-5，沿用美式）' })).toBeVisible();
   await page.getByRole('button', { name: '左上二併針（2 п. вместе лиц.）' }).click();
-  const box = (await page.getByTestId('chart').boundingBox())!;
+  const box = await chartBox(page);
   await page.mouse.click(box.x + 20, box.y + 500);
   await expect(page.getByText('用到的針法：左上二併針。')).toBeVisible();
   await expect(page.getByText('已儲存')).toBeVisible();
@@ -177,7 +177,7 @@ test('highlights a tapped shape or a selected area, and keeps it', async ({ page
   await drag(page, 10, 10, 60, 60);
   await tool(page, '高亮');
   const before = await picture();
-  const box = (await page.getByTestId('chart').boundingBox())!;
+  const box = await chartBox(page);
   await page.mouse.click(box.x + 30, box.y + 30);
   await expect(outline.getByRole('button', { name: '選的部分' })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(picture).not.toBe(before);
@@ -204,7 +204,7 @@ test('the symbol column compares both systems and picks a stitch', async ({ page
   await expect(column.getByRole('link', { name: /Craft Yarn Council/ })).toHaveAttribute('href', /craftyarncouncil\.com/);
   await column.getByRole('button', { name: '選用 上針', exact: true }).click();
   await expect(page.getByRole('button', { name: '符號', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  const box = (await page.getByTestId('chart').boundingBox())!;
+  const box = await chartBox(page);
   await page.mouse.click(box.x + 20, box.y + 300);
   await expect(page.getByText('用到的針法：上針')).toBeVisible();
   await ink(page, '用 線 B 作畫');
@@ -219,7 +219,7 @@ test('Japanese style: white paper, own colours, empty means purl', async ({ page
   await column.getByText('完整對照表').click();
   await column.getByRole('button', { name: '選用 下針', exact: true }).click();
   await page.getByRole('button', { name: '白底' }).click();
-  const box = (await page.getByTestId('chart').boundingBox())!;
+  const box = await chartBox(page);
   await page.mouse.click(box.x + 20, box.y + 300);
   await expect(page.getByText('用到的針法：下針。空白格＝上針')).toBeVisible();
   const color = async (name: string, hex: string) => {

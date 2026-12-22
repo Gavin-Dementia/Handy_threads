@@ -27,7 +27,7 @@ const canvasPixel = (page: Page, x: number, y: number) =>
 
 test('a circle stays round at the real proportions', async ({ page }) => {
   await createProject(page);
-  await page.getByRole('button', { name: '實際比例' }).click();
+  await page.getByRole('button', { name: '成品預覽' }).click();
   await expect.poll(async () => (await circle(page)).width).toBeGreaterThan(50);
   const { width, height } = await circle(page);
   // The circle is 0.76 × 48 = 36 stitches wide; allow one stitch of difference
@@ -136,7 +136,7 @@ test('changes are kept after reloading', async ({ page }) => {
 test('zooming in keeps painting on the stitch under the pointer', async ({ page }) => {
   await createProject(page);
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '放大' }).click();
-  await page.getByRole('button', { name: '實際比例' }).click();
+  await page.getByRole('button', { name: '成品預覽' }).click();
   await page.getByTestId('chart-scroll').evaluate((el) => el.scrollTo(700, 900));
   const isDark = async (x: number, y: number) => (await canvasPixel(page, x, y))[0] < 60;
   await expect.poll(() => isDark(60, 60)).toBe(true); // inside the circle

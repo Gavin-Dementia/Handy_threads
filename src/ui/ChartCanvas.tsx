@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { CellPosition, PlacedStitch } from '../core/chart';
 import type { Design, Grid } from '../core/types';
 import type { Float } from '../core/yarn';
@@ -35,9 +35,13 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
-  const [scroll, setScroll] = useState({ x: 0, y: 0 });
+  /** Only makes the chart redraw; the position itself is read from the frame. */
+  const [, setScroll] = useState({ x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const painting = useRef(false);
+  /** Where the mouse took hold of the chart while dragging it. */
+  const held = useRef<{ x: number; y: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
 
   const margin = view === 'actual' ? 0 : MARGIN;
   const ratio = design.gauge.stitchesPer10cm / design.gauge.rowsPer10cm;
@@ -47,7 +51,10 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
   const stitch = Math.min(MAX_STITCH_PX, Math.floor(fitted * zoom * 100) / 100);
   const cell = cellSize(design.gauge, stitch);
   const total = { width: grid.cols * cell.width + margin, height: grid.rows * cell.height + margin };
-  const shown = { width: Math.min(frame.width, total.width), height: Math.min(frame.height, total.height) };
+  // The canvas covers whole screen pixels; otherwise the browser stretches it and blurs every line.
+  const dpr = window.devicePixelRatio || 1;
+  const whole = (v: number) => Math.floor(v * dpr + 0.001) / dpr;
+  const shown = { width: whole(Math.min(frame.width, total.width)), height: whole(Math.min(frame.height, total.height)) };
 
   useLayoutEffect(() => {
     const el = scroller.current!;
@@ -57,6 +64,12 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  // Presses beyond the largest stitch must not pile up, or zooming out would seem dead at first.
+  const maxZoom = Math.max(1, MAX_STITCH_PX / fitted);
+  useLayoutEffect(() => {
+    if (frame.width > 0 && zoom > maxZoom + 0.001) onZoom(maxZoom);
+  });
 
   // Keep the middle of the view in place while zooming.
   const lastStitch = useRef(stitch);
@@ -69,7 +82,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     el.scrollTop = (el.scrollTop + el.clientHeight / 2) * k - el.clientHeight / 2;
   }, [stitch]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (currentRow === undefined || frame.height === 0) return;
     const el = scroller.current!;
     el.scrollTop = (grid.rows - currentRow + 0.5) * cell.height - el.clientHeight / 2;
@@ -78,14 +91,20 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
   useLayoutEffect(() => {
     const el = canvas.current!;
     if (shown.width <= 0 || shown.height <= 0) return;
-    const dpr = window.devicePixelRatio || 1;
     el.width = Math.round(shown.width * dpr);
     el.height = Math.round(shown.height * dpr);
     const ctx = el.getContext('2d')!;
+    // Centring can leave the canvas between two screen pixels.
+    el.style.translate = '';
+    const at = el.getBoundingClientRect();
+    const nudge = (v: number) => `${Math.round(v * dpr) / dpr - v}px`;
+    el.style.translate = `${nudge(at.left)} ${nudge(at.top)}`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawChart(ctx, grid, design, {
       zoom: stitch, view, symbols, currentRow, floats, stitches, highlight, selection,
-      viewport: { x: scroll.x, y: scroll.y, width: shown.width, height: shown.height },
+      pixelRatio: dpr,
+      // Read here: after zooming, the scroll event only comes a frame later.
+      viewport: { x: scroller.current!.scrollLeft, y: scroller.current!.scrollTop, width: shown.width, height: shown.height },
     });
   });
 
@@ -99,8 +118,19 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     return cellAt(x + el.scrollLeft, y + el.scrollTop, grid, cell);
   };
 
+  const scrollable = total.width > frame.width || total.height > frame.height;
+
   function down(e: PointerEvent) {
-    if (!brush || e.button !== 0) return;
+    if (e.button !== 0) return;
+    if (!brush) {
+      // Fingers and pens already scroll by themselves.
+      if (e.pointerType !== 'mouse' || !scrollable) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const el = scroller.current!;
+      held.current = { x: e.clientX + el.scrollLeft, y: e.clientY + el.scrollTop };
+      setDragging(true);
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size > 1) {
@@ -116,6 +146,12 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
   }
 
   function move(e: PointerEvent) {
+    if (held.current) {
+      const el = scroller.current!;
+      el.scrollLeft = held.current.x - e.clientX;
+      el.scrollTop = held.current.y - e.clientY;
+      return;
+    }
     const old = pointers.current.get(e.pointerId);
     if (!brush || !old) return;
     const now = { x: e.clientX, y: e.clientY };
@@ -134,6 +170,8 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
   }
 
   function up(e: PointerEvent) {
+    held.current = null;
+    setDragging(false);
     pointers.current.delete(e.pointerId);
     if (!painting.current) return;
     painting.current = false;
@@ -157,7 +195,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
           <canvas
             ref={canvas}
             data-testid="chart"
-            className={brush ? 'painting' : undefined}
+            className={brush ? 'painting' : dragging ? 'dragging' : scrollable ? 'draggable' : undefined}
             style={{ width: Math.max(0, shown.width), height: Math.max(0, shown.height) }}
             onPointerDown={down}
             onPointerMove={move}

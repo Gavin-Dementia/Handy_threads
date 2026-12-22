@@ -37,3 +37,9 @@ export async function createProject(page: Page, image?: Buffer, name = '測試�
   await page.getByRole('button', { name: '使用這張圖' }).click();
   await expect(page.getByTestId('chart')).toBeVisible();
 }
+
+/** Where the chart is, after scrolling its column back up: controls below it may have pushed it out of sight. */
+export async function chartBox(page: Page) {
+  await page.locator('.stage').evaluate((el) => el.scrollTo(0, 0));
+  return (await page.getByTestId('chart').boundingBox())!;
+}

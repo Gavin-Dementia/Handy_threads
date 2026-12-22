@@ -26,7 +26,7 @@ import { useChart } from './useChart';
 import { YarnPanel } from './YarnPanel';
 
 const TOOLS = [
-  ['move', '移動'], ['pen', '畫筆'], ['line', '直線'], ['rect', '方形'],
+  ['move', '移動畫面'], ['pen', '畫筆'], ['line', '直線'], ['rect', '方形'],
   ['ellipse', '圓形'], ['fill', '填色'], ['select', '選取'], ['pick', '取色'], ['glow', '高亮'],
 ] as const;
 type Tool = (typeof TOOLS)[number][0];
@@ -255,9 +255,9 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
           <div className="segmented" role="group" aria-label="顯示方式">
             <button aria-pressed={view === 'grid'} onClick={() => setView('grid')}>格子</button>
             <button aria-pressed={view === 'symbol'} onClick={() => setView('symbol')}>符號</button>
-            <button aria-pressed={view === 'actual'} onClick={() => setView('actual')}>實際比例</button>
+            <button aria-pressed={view === 'actual'} onClick={() => setView('actual')}>成品預覽</button>
           </div>
-          <label className="check"><input type="checkbox" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
+          <label className="check"><input type="checkbox" disabled={view === 'actual'} checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
           {floats.length > 0 && (
             <label className="check"><input type="checkbox" checked={showFloats} onChange={(e) => setShowFloats(e.target.checked)} />標出渡線</label>
           )}

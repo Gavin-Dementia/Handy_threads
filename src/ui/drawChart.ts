@@ -11,7 +11,7 @@ export const MARGIN = 28;
 
 export interface CellSize { width: number; height: number }
 export interface Viewport { x: number; y: number; width: number; height: number }
-/** 'symbol' pales the yarn colours so that symbols stand out. */
+/** 'symbol' pales the yarn colours so that symbols stand out; 'actual' is the finished look, without lines or symbols. */
 export type View = 'grid' | 'symbol' | 'actual';
 export interface DrawOptions {
   /** Stitch width in pixels. */
@@ -28,6 +28,8 @@ export interface DrawOptions {
   selection?: [CellPosition, CellPosition];
   /** Visible part of the chart; everything when omitted. */
   viewport?: Viewport;
+  /** Screen pixels per CSS pixel; edges and lines are placed on whole screen pixels. */
+  pixelRatio?: number;
 }
 
 export function cellSize(gauge: Gauge, zoom: number): CellSize {
@@ -55,7 +57,8 @@ const MIN_YARN_SYMBOL = 6;
 /** Whether there are symbols to show that drawChart leaves out because the stitches are too small. */
 export function hidesSymbols(design: Design, { zoom, view, symbols, stitches = [] }: Pick<DrawOptions, 'zoom' | 'view' | 'symbols' | 'stitches'>): boolean {
   const { height } = cellSize(design.gauge, zoom);
-  return (view !== 'actual' && stitches.length > 0 && height < MIN_STITCH_SYMBOL)
+  if (view === 'actual') return false;
+  return (stitches.length > 0 && height < MIN_STITCH_SYMBOL)
     || (symbols && design.yarns.some((y) => y.symbol) && height < MIN_YARN_SYMBOL);
 }
 
@@ -63,15 +66,18 @@ export function hidesSymbols(design: Design, { zoom, view, symbols, stitches = [
 const labelStep = (cell: number, needed: number) => [10, 20, 50].find((n) => n * cell >= needed) ?? 100;
 
 export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Design, options: DrawOptions): void {
-  const { view, symbols, currentRow, floats = [], stitches = [], highlight, selection, zoom } = options;
+  const { view, symbols, currentRow, floats = [], stitches = [], highlight, selection, zoom, pixelRatio = 1 } = options;
   const { cols, rows, cells } = grid;
   const { width: w, height: h } = cellSize(design.gauge, zoom);
   const lined = view !== 'actual';
   const margin = lined ? MARGIN : 0;
   const vp = options.viewport ?? { x: 0, y: 0, width: cols * w + margin, height: rows * h + margin };
-  // Whole pixels, so neighbouring stitches leave no seams.
-  const X = (col: number) => Math.round(col * w - vp.x);
-  const Y = (row: number) => Math.round(row * h - vp.y);
+  // Whole screen pixels, so neighbouring stitches leave no seams and lines are not smeared over two.
+  const snap = (v: number) => Math.round(v * pixelRatio) / pixelRatio;
+  const X = (col: number) => snap(col * w - vp.x);
+  const Y = (row: number) => snap(row * h - vp.y);
+  const thin = Math.max(1, Math.round(pixelRatio)) / pixelRatio;
+  const thick = thin + 1 / pixelRatio;
   const c0 = Math.max(0, Math.floor(vp.x / w));
   const c1 = Math.min(cols, Math.ceil((vp.x + vp.width) / w));
   const r0 = Math.max(0, Math.floor(vp.y / h));
@@ -123,7 +129,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     }
   }
 
-  if (symbols && h >= MIN_YARN_SYMBOL) {
+  if (lined && symbols && h >= MIN_YARN_SYMBOL) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `${Math.floor(h * 0.75)}px sans-serif`;
@@ -153,7 +159,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
         for (let c = c0; c < c1; ) {
           let end = c + 1;
           while (end < c1 && keyAt(from + end) === keyAt(from + c)) end++;
-          add(keyAt(from + c), X(c), Y(r) + 0.5, X(end), Y(r) + 0.5);
+          add(keyAt(from + c), X(c), Y(r) + lineWidth / 2, X(end), Y(r) + lineWidth / 2);
           c = end;
         }
       }
@@ -163,7 +169,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
         for (let r = r0; r < r1; ) {
           let end = r + 1;
           while (end < r1 && keyAt(end * cols + at) === keyAt(r * cols + at)) end++;
-          add(keyAt(r * cols + at), X(c) + 0.5, Y(r), X(c) + 0.5, Y(end));
+          add(keyAt(r * cols + at), X(c) + lineWidth / 2, Y(r), X(c) + lineWidth / 2, Y(end));
           r = end;
         }
       }
@@ -176,8 +182,8 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
         ctx.stroke();
       }
     };
-    if (h >= 4) lines(1, THIN_LINE, 1);
-    lines(10, THICK_LINE, 1.5);
+    if (h >= 4) lines(1, THIN_LINE, thin);
+    lines(10, THICK_LINE, thick);
   }
 
   if (covered.size > 0) {

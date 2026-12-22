@@ -126,6 +126,9 @@ describe('symbol view colours', () => {
     expect(fills(run({ view: 'grid' }))).not.toContain('rgb(250,250,240)');
     expect(run({ view: 'grid' }).some((c) => c.fill === 'rgb(0,0,200)')).toBe(false);
   });
+  test('are irrelevant to the finished look, which has no symbols at all', () => {
+    expect(run({ view: 'actual' }).some((c) => c.op === 'fillText')).toBe(false);
+  });
   test('picked parts are filled with the highlight colour, even within one yarn', () => {
     const highlight = new Uint8Array(400);
     highlight[45] = 1;
@@ -179,8 +182,10 @@ describe('hidesSymbols', () => {
     expect(at(5.1, { stitches })).toBe(false);
     expect(at(4.9)).toBe(false);
   });
-  test('leaves the actual view alone, which never shows stitch symbols', () => {
+  test('leaves the actual view alone, which never shows symbols', () => {
     expect(at(4.9, { stitches, view: 'actual' })).toBe(false);
+    const d = makeDesign({ yarns: makeDesign().yarns.map((y) => ({ ...y, symbol: 'A' })) });
+    expect(at(4.9, { symbols: true, view: 'actual' }, d)).toBe(false);
   });
   test('tells when yarn symbols are switched on but too small to draw', () => {
     const d = makeDesign({ yarns: makeDesign().yarns.map((y) => ({ ...y, symbol: 'A' })) });
