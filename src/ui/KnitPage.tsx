@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { rowInstruction, rowShaping } from '../core/rows';
 import { symbolFor } from '../core/symbolSets';
 import { stitchById } from '../core/stitches';
@@ -34,6 +34,9 @@ export function KnitPage({ project, dispatch, sizeId, onSize }: Props) {
   const shaped = design.shapes[sizeId] !== undefined && !done;
   const rowStitches = [...new Set(row?.runs.flatMap((r) => r.stitchId ?? []))].map((id) => stitchById(id)!);
 
+  // Knitting always needs the colours, also when they are hidden while designing.
+  const shown = useMemo<typeof design>(() => ({ ...design, symbolStyle: { ...design.symbolStyle, yarns: 'pale' } }), [design]);
+
   const set = (value: number) => dispatch({ type: 'setProgress', sizeId, completed: value });
   const go = (value: number) => {
     setHistory((h) => [...h, completed]);
@@ -59,7 +62,7 @@ export function KnitPage({ project, dispatch, sizeId, onSize }: Props) {
           ))}
         </div>
         <label className="check"><input type="checkbox" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
-        <label className="check"><input type="checkbox" checked={pale} onChange={(e) => setPale(e.target.checked)} />符號配色</label>
+        <label className="check"><input type="checkbox" checked={pale} onChange={(e) => setPale(e.target.checked)} />淡化線色</label>
         <div className="zoom">
           <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
           <button aria-label="放大" onClick={() => changeZoom(zoom * 1.4)}>＋</button>
@@ -67,7 +70,7 @@ export function KnitPage({ project, dispatch, sizeId, onSize }: Props) {
       </div>
 
       <ChartCanvas
-        grid={grid} design={design} view={pale ? 'symbol' : 'grid'} symbols={symbols} stitches={stitches} highlight={highlight} zoom={zoom} onZoom={changeZoom}
+        grid={grid} design={shown} view={pale ? 'symbol' : 'grid'} symbols={symbols} stitches={stitches} highlight={highlight} zoom={zoom} onZoom={changeZoom}
         fit="width" currentRow={done ? undefined : current}
       />
 

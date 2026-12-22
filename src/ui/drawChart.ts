@@ -1,4 +1,5 @@
 import type { CellPosition, PlacedStitch } from '../core/chart';
+import type { Clash } from '../core/colorClash';
 import { areSimilar, lineColor, mix, strongestInk } from '../core/contrast';
 import { NO_STITCH, TRANSPARENT } from '../core/grid';
 import { symbolFor } from '../core/symbolSets';
@@ -11,7 +12,7 @@ export const MARGIN = 28;
 
 export interface CellSize { width: number; height: number }
 export interface Viewport { x: number; y: number; width: number; height: number }
-/** 'symbol' pales the yarn colours so that symbols stand out; 'actual' is the finished look, without lines or symbols. */
+/** 'symbol' hides or pales the yarn colours so that symbols stand out; 'actual' is the finished look, without lines or symbols. */
 export type View = 'grid' | 'symbol' | 'actual';
 export interface DrawOptions {
   /** Stitch width in pixels. */
@@ -23,6 +24,8 @@ export interface DrawOptions {
   /** Counted from 1 at the bottom. */
   currentRow?: number;
   floats?: Float[];
+  /** Places where symbols and yarn colours affect each other. */
+  clashes?: Clash[];
   stitches?: PlacedStitch[];
   /** 1 for cells to outline when the design outlines picked parts. */
   highlight?: Uint8Array | null;
@@ -70,6 +73,8 @@ export const PALE = 0.55;
 /** Contrast of the lines around every stitch and every tenth stitch. */
 const THIN_LINE = 1.7;
 const THICK_LINE = 3.5;
+/** Contrast of the lines between hidden yarn colours. */
+const EDGE = 7;
 const css = (c: Rgb) => `rgb(${c.join()})`;
 /** Smallest stitch height, in pixels, at which symbols are drawn. */
 const MIN_STITCH_SYMBOL = 5;
@@ -80,14 +85,14 @@ export function hidesSymbols(design: Design, { zoom, view, symbols, stitches = [
   const { height } = cellSize(design.gauge, zoom);
   if (view === 'actual') return false;
   return (stitches.length > 0 && height < MIN_STITCH_SYMBOL)
-    || (symbols && design.yarns.some((y) => y.symbol) && height < MIN_YARN_SYMBOL);
+    || (symbols && !(view === 'symbol' && design.symbolStyle.yarns === 'hide') && design.yarns.some((y) => y.symbol) && height < MIN_YARN_SYMBOL);
 }
 
 /** Smallest of 10, 20, 50, 100 whose labels do not collide. */
 const labelStep = (cell: number, needed: number) => [10, 20, 50].find((n) => n * cell >= needed) ?? 100;
 
 export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Design, options: DrawOptions): void {
-  const { view, symbols, currentRow, floats = [], stitches = [], highlight, selection, zoom, pixelRatio = 1 } = options;
+  const { view, symbols, currentRow, floats = [], clashes = [], stitches = [], highlight, selection, zoom, pixelRatio = 1 } = options;
   const { cols, rows, cells } = grid;
   const { width: w, height: h } = options.cell ?? cellSize(design.gauge, zoom);
   const lined = view !== 'actual';
@@ -114,7 +119,8 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     if (key === NO_STITCH) return style ? WHITE : MISSING;
     if (key === TRANSPARENT) return CLEAR[0];
     const { color } = design.yarns[key];
-    return style ? (style.paper ?? mix(color, WHITE, PALE)) : color;
+    if (!style) return color;
+    return style.yarns === 'pale' ? mix(color, WHITE, PALE) : style.paper;
   };
   const looks = new Map<number, { fill: string; ink: string }>();
   const lookAt = (i: number) => {
@@ -161,7 +167,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     }
   }
 
-  if (lined && symbols && h >= MIN_YARN_SYMBOL) {
+  if (lined && symbols && style?.yarns !== 'hide' && h >= MIN_YARN_SYMBOL) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `${Math.floor(h * 0.75)}px sans-serif`;
@@ -216,6 +222,21 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     };
     if (h >= MIN_THIN_LINES) lines(1, THIN_LINE, thin);
     lines(10, THICK_LINE, thick);
+  }
+
+  if (style?.yarns === 'edges') {
+    const change = (i: number, j: number) => cells[i] !== cells[j] && cells[i] < TRANSPARENT && cells[j] < TRANSPARENT;
+    ctx.strokeStyle = css(lineColor(style.paper, EDGE));
+    ctx.lineWidth = thick + 1 / pixelRatio;
+    ctx.beginPath();
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
+        const i = r * cols + c;
+        if (c + 1 < cols && change(i, i + 1)) { ctx.moveTo(X(c + 1), Y(r)); ctx.lineTo(X(c + 1), Y(r + 1)); }
+        if (r + 1 < rows && change(i, i + cols)) { ctx.moveTo(X(c), Y(r + 1)); ctx.lineTo(X(c + 1), Y(r + 1)); }
+      }
+    }
+    ctx.stroke();
   }
 
   if (covered.size > 0) {
@@ -279,6 +300,18 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
       }
     }
     ctx.lineCap = 'butt';
+  }
+
+  if (clashes.length > 0) {
+    ctx.fillStyle = 'rgba(255,109,0,.3)';
+    ctx.strokeStyle = '#d84300';
+    ctx.lineWidth = 2;
+    for (const { row, col, width } of clashes) {
+      if (row < r0 || row >= r1 || col >= c1 || col + width <= c0) continue;
+      const box = [X(col), Y(row), X(col + width) - X(col), Y(row + 1) - Y(row)] as const;
+      ctx.fillRect(...box);
+      ctx.strokeRect(...box);
+    }
   }
 
   if (selection) {

@@ -163,7 +163,8 @@ function convertDesign(old: OldDesign, image: RgbaImage | undefined): Design {
   return { ...design, blocks: [block], pictures: { 'picture-1': { dataUrl: imageDataUrl, aspect: imageAspect } } };
 }
 
-const convertStyle = (style: OldDesign['symbolStyle']): SymbolStyle => style;
+const convertStyle = ({ paper, ...style }: OldDesign['symbolStyle']): SymbolStyle =>
+  ({ ...style, yarns: paper ? 'hide' : 'pale', paper: paper ?? [255, 255, 255] });
 
 /** Every chart looks exactly as before. Throws when a picture is missing. */
 export function convertProject(project: OldProject, images: Map<string, RgbaImage>): Project {

@@ -3,26 +3,27 @@ import type { Design, Rgb, SymbolStyle } from '../core/types';
 import { PALE } from './drawChart';
 import { ColorField } from './fields';
 
-export const DEFAULT_STYLE: SymbolStyle = { paper: null, ink: null, glow: [255, 221, 87] };
 const WHITE: Rgb = [255, 255, 255];
+export const defaultStyle = (yarns: SymbolStyle['yarns']): SymbolStyle => ({ yarns, paper: WHITE, ink: null, glow: [255, 221, 87] });
 
 /** Colours of the symbol view: paper, symbols and highlighted parts. */
 export function SymbolStyleBar({ design, onChange }: { design: Design; onChange(design: Design): void }) {
   const style = design.symbolStyle;
-  const { paper, ink, glow } = style;
+  const { yarns, paper, ink, glow } = style;
   const set = (change: Partial<SymbolStyle>) => onChange({ ...design, symbolStyle: { ...style, ...change } });
-  const papers = paper ? [paper] : design.yarns.map((y) => mix(y.color, WHITE, PALE));
+  const papers = yarns !== 'pale' ? [paper] : design.yarns.map((y) => mix(y.color, WHITE, PALE));
   const faint = ink !== null && papers.some((p) => contrast(ink, p) < 3);
   return (
     <section className="panel" aria-label="符號畫面的顏色">
       <h2>符號畫面的顏色</h2>
       <div className="toolbar">
-        <div className="labelled">
-          <span>底色</span>
-          <button aria-pressed={paper === null} onClick={() => set({ paper: null })}>淡化線色</button>
-          <button aria-pressed={paper?.join() === WHITE.join()} onClick={() => set({ paper: WHITE })}>白底</button>
-          <ColorField label="自選底色" value={paper ?? WHITE} onCommit={(c) => set({ paper: c })} />
-        </div>
+        {yarns !== 'pale' && (
+          <div className="labelled">
+            <span>底色</span>
+            <button aria-pressed={paper.join() === WHITE.join()} onClick={() => set({ paper: WHITE })}>白底</button>
+            <ColorField label="自選底色" value={paper} onCommit={(c) => set({ paper: c })} />
+          </div>
+        )}
         <div className="labelled">
           <span>符號</span>
           <button aria-pressed={ink === null} onClick={() => set({ ink: null })}>自動</button>

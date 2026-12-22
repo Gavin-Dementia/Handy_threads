@@ -3,6 +3,7 @@ import { findVersion, mirrorPlacement, placementAt, shownSize, topLeft } from '.
 import { constrain, ellipseCells, lineCells, rectCells } from '../core/cells';
 import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Clip, type Direction, type Layer } from '../core/area';
 import { buildChart, floodCells, surfaceSize, type CellPosition } from '../core/chart';
+import { findClashes } from '../core/colorClash';
 import { NO_STITCH, TRANSPARENT } from '../core/grid';
 import { applyInk, clearHighlight, clearShape, copyShapeToAll, toggleHighlight, type Ink } from '../core/layers';
 import {
@@ -202,6 +203,8 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
   const current = path.length > 0 ? drawn(path) : design;
   const shown = current === design ? chart : buildChart(current, chartId);
   const floats = useMemo(() => (editing ? [] : findLongFloats(fabric.grid, design)), [editing, fabric, design]);
+  const [remind, setRemind] = useState(false);
+  const clashes = useMemo(() => (remind && !editing ? findClashes(fabric, design) : []), [remind, editing, fabric, design]);
   /** Corners of the block picked on the chart, also while it is being dragged. */
   function frameOf(placementId: string): Area | undefined {
     const placement = current.placements[sizeId]?.find((p) => p.id === placementId);
@@ -380,11 +383,13 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
             <button disabled={past.length === 0} onClick={() => dispatch({ type: 'undo' })}>復原</button>
             <button disabled={future.length === 0} onClick={() => dispatch({ type: 'redo' })}>重做</button>
           </div>
-          <DisplayMenu view={view} onView={onView} outline={design.outline} onOutline={(outline) => apply({ ...design, outline })}>
+          <DisplayMenu view={view} onView={onView} yarns={design.symbolStyle.yarns} onYarns={(yarns) => apply({ ...design, symbolStyle: { ...design.symbolStyle, yarns } })}
+            outline={design.outline} onOutline={(outline) => apply({ ...design, outline })}>
             <label className="check"><input type="checkbox" disabled={view === 'actual'} checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
             {floats.length > 0 && (
               <label className="check"><input type="checkbox" checked={showFloats} onChange={(e) => setShowFloats(e.target.checked)} />標出渡線</label>
             )}
+            <label className="check"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />提醒針法和換色互相影響</label>
           </DisplayMenu>
           <div className="zoom">
             <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
@@ -402,7 +407,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
           <div>
             <ChartCanvas
               grid={shown.grid} stitches={shown.stitches} highlight={shown.highlight} design={design} view={view} symbols={symbols} zoom={zoom} onZoom={changeZoom}
-              floats={showFloats && path.length === 0 ? floats : undefined} brush={brush}
+              floats={showFloats && path.length === 0 ? floats : undefined} clashes={path.length === 0 ? clashes : undefined} brush={brush}
               selection={(tool === 'select' || tool === 'frame') && !floating ? (path.length > 0 ? [path[0], path.at(-1)!] : area ?? undefined) : chosen ? frameOf(chosen.id) : undefined}
             />
           </div>
@@ -501,6 +506,11 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
         <p>{editing ? `圖塊 ${grid.cols} 針 × ${grid.rows} 行` : `織片 ${cols} 針 × ${rows} 行`}</p>
         {usedStitches.length > 0 && !editing && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
         {!editing && sticksOut(design, sizeId) && <p className="warning">有圖塊超出織片，超出的部分不會織到。到「圖片」模式可以移動它。</p>}
+        {remind && !editing && (
+          <p className="hint">
+            {clashes.length === 0 ? '沒有找到針法和換色互相影響的地方。' : `橘色標出 ${clashes.length.toLocaleString('zh-TW')} 處：上針的正面會露出下面一行的顏色，麻花跨到兩種顏色時顏色會跟著交叉。想要這種效果就不用改。`}
+          </p>
+        )}
         {mode === 'color' && floats.length > 0 && (
           <p className="warning">有 {floats.length.toLocaleString('zh-TW')} 處渡線超過 {design.maxFloatCm} cm。在「顯示」勾選「標出渡線」可看位置；可以改用嵌花，或在中間補幾針。</p>
         )}

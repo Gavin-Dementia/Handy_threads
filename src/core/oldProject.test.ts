@@ -95,3 +95,9 @@ describe('the rest of an old project', () => {
     expect(picturesOf(project(cases.at(-1)![1]))).toEqual([]);
   });
 });
+
+test('the symbol view keeps its paper', () => {
+  const styled = (paper: [number, number, number] | null) => convert(makeOldDesign({ symbolStyle: { paper, ink: [1, 2, 3], glow: [4, 5, 6] } })).symbolStyle;
+  expect(styled(null)).toEqual({ yarns: 'pale', paper: [255, 255, 255], ink: [1, 2, 3], glow: [4, 5, 6] });
+  expect(styled([250, 240, 230])).toEqual({ yarns: 'hide', paper: [250, 240, 230], ink: [1, 2, 3], glow: [4, 5, 6] });
+});

@@ -1,4 +1,4 @@
-import { DEFAULT_STYLE } from './SymbolStyleBar';
+import { defaultStyle } from './SymbolStyleBar';
 import { addPicture, type ConvertOptions } from '../core/convert';
 import { gridSize } from '../core/gauge';
 import { extractPalette } from '../core/palette';
@@ -86,7 +86,7 @@ const startProject = (name: string, start: Start): Project => ({
     outline: 'off',
     highlights: {},
     blank: 'knit',
-    symbolStyle: DEFAULT_STYLE,
+    symbolStyle: defaultStyle(start.source === 'blank' ? 'hide' : 'edges'),
   },
   previousDesign: null,
   previousProgress: {},

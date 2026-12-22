@@ -113,7 +113,7 @@ describe('contrast', () => {
 
 describe('symbol view colours', () => {
   const plain = makeDesign();
-  const design = makeDesign({ yarns: plain.yarns.map((y) => ({ ...y, symbol: 'A' })), symbolStyle: { paper: [250, 250, 240], ink: [0, 0, 200], glow: [255, 200, 0] } });
+  const design = makeDesign({ yarns: plain.yarns.map((y) => ({ ...y, symbol: 'A' })), symbolStyle: { yarns: 'edges', paper: [250, 250, 240], ink: [0, 0, 200], glow: [255, 200, 0] } });
   const run = (o: Partial<DrawOptions>, d: Design = design) => {
     const { ctx, calls } = fakeContext();
     drawChart(ctx, grid, d, { zoom: 14, view: 'symbol', symbols: true, ...o });
@@ -135,6 +135,63 @@ describe('symbol view colours', () => {
     expect(fills(run({ highlight }, { ...design, outline: 'picked' }))).toContain('rgb(255,200,0)');
     expect(fills(run({ highlight }, { ...design, outline: 'off' }))).not.toContain('rgb(255,200,0)');
     expect(fills(run({ highlight, view: 'grid' }, { ...design, outline: 'picked' }))).not.toContain('rgb(255,200,0)');
+  });
+});
+
+describe('yarn colours in the symbol view', () => {
+  // One stitch of another yarn, and one missing stitch
+  const cells = new Uint8Array(400);
+  cells[45] = 1;
+  cells[200] = 255;
+  const run = (yarns: 'hide' | 'edges' | 'pale', o: Partial<DrawOptions> = {}) => {
+    const base = makeDesign();
+    const design = makeDesign({
+      yarns: base.yarns.map((y, i) => ({ ...y, symbol: 'A', color: i === 1 ? [183, 38, 58] : y.color })), symbolStyle: { yarns, paper: [250, 250, 240], ink: null, glow: [255, 200, 0] },
+    });
+    const { ctx, calls } = fakeContext();
+    drawChart(ctx, { ...grid, cells }, design, { zoom: 14, view: 'symbol', symbols: true, ...o });
+    return calls;
+  };
+  const fills = (calls: ReturnType<typeof run>) => new Set(calls.filter((c) => c.op === 'fillRect').map((c) => c.fill));
+  const letters = (calls: ReturnType<typeof run>) => calls.filter((c) => c.op === 'fillText' && c.args[0] === 'A').length;
+  /** Line pieces around the one stitch, drawn in the edge colour. */
+  const edges = (calls: ReturnType<typeof run>) => {
+    const last = calls.findLastIndex((c) => c.op === 'beginPath');
+    return calls.slice(last).filter((c) => c.op === 'moveTo').length;
+  };
+  test('hidden: paper and stitch symbols only', () => {
+    const calls = run('hide');
+    expect(fills(calls)).toContain('rgb(250,250,240)');
+    expect(fills(calls)).not.toContain('rgb(223,157,166)');
+    expect(letters(calls)).toBe(0);
+    expect(edges(calls)).not.toBe(4);
+  });
+  test('edges: paper with lines where the yarn changes, not around gaps', () => {
+    const calls = run('edges');
+    expect(fills(calls)).not.toContain('rgb(223,157,166)');
+    expect(letters(calls)).toBeGreaterThan(0);
+    expect(edges(calls)).toBe(4);
+  });
+  test('pale: light yarn colours, whatever the paper is', () => {
+    expect(fills(run('pale'))).toContain('rgb(223,157,166)');
+    expect(fills(run('pale'))).not.toContain('rgb(250,250,240)');
+    expect(edges(run('pale'))).not.toBe(4);
+  });
+  test('other views do not care', () => {
+    expect(run('hide', { view: 'grid' })).toEqual(run('edges', { view: 'grid' }));
+    expect(letters(run('hide', { view: 'grid' }))).toBeGreaterThan(0);
+  });
+  test('hidden yarn letters are not reported as too small', () => {
+    const design = makeDesign({ yarns: makeDesign().yarns.map((y) => ({ ...y, symbol: 'A' })) });
+    const small = { zoom: 3, view: 'symbol', symbols: true } as const;
+    const style = design.symbolStyle;
+    expect(hidesSymbols({ ...design, symbolStyle: { ...style, yarns: 'hide' } }, small)).toBe(false);
+    expect(hidesSymbols({ ...design, symbolStyle: { ...style, yarns: 'pale' } }, small)).toBe(true);
+  });
+  test('clashes are marked where they are', () => {
+    const at = run('hide', { clashes: [{ row: 5, col: 2, width: 4 }] }).filter((c) => c.op === 'strokeRect').map((c) => c.args);
+    expect(at).toHaveLength(1);
+    expect(at[0]).toEqual([28, 50, 56, 10]);
   });
 });
 

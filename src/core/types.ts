@@ -34,8 +34,8 @@ export interface BlockParts {
 }
 /** marks[row][col]，以整張織圖左上角為原點；cols、rows 是這張織圖的針數和行數 */
 export interface SizeLayer<T> { cols: number; rows: number; marks: Record<string, Record<string, T>> }
-/** 「符號」畫面的顏色；paper、ink 為 null 表示淡化線色、自動 */
-export interface SymbolStyle { paper: Rgb | null; ink: Rgb | null; glow: Rgb }
+/** 「符號」畫面。yarns：線色隱藏、只留換色的邊界、淡化；paper 用在前兩種；ink 為 null 表示自動 */
+export interface SymbolStyle { yarns: 'hide' | 'edges' | 'pale'; paper: Rgb; ink: Rgb | null; glow: Rgb }
 export interface Design extends BlockParts {
   source: 'image' | 'blank';                           // blank：從空白開始，尺寸以針數和行數為準
   gauge: Gauge; sizes: Size[];

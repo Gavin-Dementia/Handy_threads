@@ -65,8 +65,8 @@ function isDesign(value: unknown): value is Design {
     (value.source === 'blank' || value.source === 'image') &&
     hasBlockParts(value) &&
     isLayers(value.paint, (v) => isCount(v) && v < yarnCount) &&
-    isObject(value.symbolStyle) && isColor(value.symbolStyle.glow) &&
-    [value.symbolStyle.paper, value.symbolStyle.ink].every((c) => c === null || isColor(c)) &&
+    isObject(value.symbolStyle) && ['hide', 'edges', 'pale'].includes(value.symbolStyle.yarns as string) &&
+    isColor(value.symbolStyle.paper) && isColor(value.symbolStyle.glow) && (value.symbolStyle.ink === null || isColor(value.symbolStyle.ink)) &&
     validateDesign(value as unknown as Design) === null
   );
 }

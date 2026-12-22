@@ -47,7 +47,7 @@ export function makeDesign(overrides: Partial<Design> = {}): Design {
     outline: 'off',
     highlights: {},
     blank: 'knit',
-    symbolStyle: { paper: null, ink: null, glow: [255, 221, 87] },
+    symbolStyle: { yarns: 'pale', paper: [255, 255, 255], ink: null, glow: [255, 221, 87] },
     ...overrides,
   };
 }

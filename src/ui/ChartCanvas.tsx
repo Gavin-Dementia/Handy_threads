@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { CellPosition, PlacedStitch } from '../core/chart';
+import type { Clash } from '../core/colorClash';
 import type { Design, Grid } from '../core/types';
 import type { Float } from '../core/yarn';
 import { cellAt, drawChart, hidesSymbols, MARGIN, screenCellSize, type View } from './drawChart';
@@ -23,6 +24,7 @@ interface Props {
   fit?: 'all' | 'width';
   currentRow?: number;
   floats?: Float[];
+  clashes?: Clash[];
   stitches?: PlacedStitch[];
   highlight?: Uint8Array | null;
   selection?: [CellPosition, CellPosition];
@@ -32,7 +34,7 @@ interface Props {
 
 export const MAX_STITCH_PX = 48;
 
-export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, floats, stitches, highlight, selection, brush }: Props) {
+export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, floats, clashes, stitches, highlight, selection, brush }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const space = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -138,7 +140,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     // A position between two pixels would round some lines one way and some the other.
     const nearestPixel = (v: number) => Math.round(v * dpr) / dpr;
     drawChart(ctx, grid, design, {
-      zoom: stitch, cell, view, symbols, currentRow, floats, stitches, highlight, selection,
+      zoom: stitch, cell, view, symbols, currentRow, floats, clashes, stitches, highlight, selection,
       pixelRatio: dpr,
       // Read here: after zooming, the scroll event only comes a frame later.
       viewport: { x: nearestPixel(scroller.current!.scrollLeft), y: nearestPixel(scroller.current!.scrollTop), width: shown.width, height: shown.height },

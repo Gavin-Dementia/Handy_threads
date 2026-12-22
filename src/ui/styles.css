@@ -176,9 +176,9 @@ summary { cursor: pointer; padding: 10px 0; font-weight: 700; }
 .whole > summary span { font-weight: 400; }
 .blocks { list-style: none; padding: 0; margin: 0 0 12px; }
 .blocks li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
-.blocks li > * { grid-column: auto; }
 .blocks .block-pick { grid-row: 1 / span 2; width: 56px; height: 56px; padding: 0; }
-.blocks .block-name { grid-column: 2 / -1; overflow-wrap: anywhere; }
+.blocks .block-name { grid-row: 1; overflow-wrap: anywhere; }
+.blocks select { grid-area: 2 / 2 / auto / -1; }
 .blocks .warning { grid-column: 1 / -1; }
 .block-icon { image-rendering: pixelated; }
 .editing { border: 2px solid var(--red); border-radius: 6px; padding: 6px 10px; justify-content: space-between; }

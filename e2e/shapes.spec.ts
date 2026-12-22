@@ -226,7 +226,9 @@ test('Japanese style: white paper, own colours, empty means purl', async ({ page
   await column.getByRole('group', { name: '空白格代表' }).getByRole('button', { name: '上針' }).click();
   await column.getByText('完整對照表').click();
   await column.getByRole('button', { name: '選用 下針', exact: true }).click();
-  await page.getByRole('button', { name: '白底' }).click();
+  await (await openDisplay(page)).getByRole('button', { name: '隱藏' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '白底' })).toHaveAttribute('aria-pressed', 'true');
   const box = await chartBox(page);
   await page.mouse.click(box.x + 20, box.y + 300);
   await expect(page.getByText('用到的針法：下針。空白格＝上針')).toBeVisible();
