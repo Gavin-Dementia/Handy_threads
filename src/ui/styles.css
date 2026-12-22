@@ -64,8 +64,37 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .yarn-head { display: grid; grid-template-columns: 44px 1fr 72px; gap: 8px; align-items: end; }
 .yarn-head > input { margin-bottom: 8px; }
 .segmented { display: flex; margin-bottom: 8px; }
-.segmented button { flex: 1; border-radius: 0; }
+.segmented button { flex: 1; border-radius: 0; white-space: nowrap; }
 .segmented button:first-child { border-radius: 6px 0 0 6px; }
 .segmented button:last-child { border-radius: 0 6px 6px 0; }
 .auto-colors { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
 .auto-colors button { margin-bottom: 8px; }
+
+.top { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--red); color: #fff; }
+.top h1 { font-size: 19px; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top a { color: #fff; white-space: nowrap; padding: 10px 0; }
+.top button { background: transparent; color: #fff; border-color: #fff; white-space: nowrap; }
+.list-page .top { margin: -20px -16px 0; }
+.banner { padding: 8px 16px; }
+.ask { border: 2px solid var(--red); }
+
+.design { display: grid; grid-template-columns: 180px minmax(0, 1fr) 340px; gap: 16px; padding: 12px 16px; align-items: start; }
+.settings { max-height: calc(100dvh - 90px); overflow-y: auto; }
+.works nav a { display: block; padding: 10px 0; color: inherit; overflow-wrap: anywhere; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.toolbar .segmented { margin: 0; }
+.zoom { display: flex; gap: 4px; margin-left: auto; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.swatches button { width: 44px; padding: 0; }
+.swatches button[aria-pressed=true] { border: 4px solid var(--ink); outline: 2px solid var(--bg); outline-offset: -6px; }
+.chart-scroll { height: calc(100dvh - 330px); min-height: 320px; overflow: auto; background: var(--panel); margin-bottom: 8px; }
+.chart-space { margin: 0 auto; }
+.chart-space canvas { display: block; position: sticky; left: 0; top: 0; }
+.chart-space canvas.painting { cursor: crosshair; touch-action: none; }
+@media (max-width: 1100px) { .design { grid-template-columns: minmax(0, 1fr) 320px; } .works { display: none; } }
+@media (max-width: 759px) {
+  .design { display: block; padding: 12px; }
+  .settings { max-height: none; }
+  .chart-scroll { height: 55dvh; }
+  .zoom { margin-left: 0; }
+}

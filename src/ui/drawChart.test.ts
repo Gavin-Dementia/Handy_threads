@@ -1,0 +1,66 @@
+import { describe, expect, test } from 'vitest';
+import { makeDesign } from '../core/testing';
+import { cellAt, cellSize, drawChart, type DrawOptions } from './drawChart';
+
+/** Records what is painted. */
+function fakeContext() {
+  const calls: { op: string; args: unknown[]; fill: unknown; width: number }[] = [];
+  const state: Record<string, unknown> = { lineWidth: 1 };
+  const ctx = new Proxy(state, {
+    get: (t, key: string) =>
+      key in t ? t[key] : (...args: unknown[]) => { calls.push({ op: key, args, fill: t.fillStyle, width: t.lineWidth as number }); },
+    set: (t, key: string, v) => { t[key] = v; return true; },
+  });
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
+}
+const grid = { cols: 20, rows: 20, cells: new Uint8Array(400) };
+const paint = (options: Partial<DrawOptions>, g = grid) => {
+  const { ctx, calls } = fakeContext();
+  drawChart(ctx, g, makeDesign(), { zoom: 14, view: 'grid', symbols: false, ...options });
+  return calls;
+};
+
+test('stitches are wider than tall, following the gauge', () => {
+  const { width, height } = cellSize({ stitchesPer10cm: 20, rowsPer10cm: 28 }, 14);
+  expect(width / height).toBeCloseTo(1.4);
+  expect(width).toBe(14);
+});
+
+test('cellAt finds stitches and rejects points outside', () => {
+  const cell = { width: 14, height: 10 };
+  expect(cellAt(0, 0, grid, cell)).toEqual({ col: 0, row: 0 });
+  expect(cellAt(279.9, 199.9, grid, cell)).toEqual({ col: 19, row: 19 });
+  expect(cellAt(280, 10, grid, cell)).toBeNull();
+  expect(cellAt(10, 200, grid, cell)).toBeNull();
+  expect(cellAt(-0.1, 10, grid, cell)).toBeNull();
+});
+
+describe('drawChart', () => {
+  test('actual view has no lines or numbers', () => {
+    const ops = paint({ view: 'actual' }).map((c) => c.op);
+    expect(ops).not.toContain('stroke');
+    expect(ops).not.toContain('fillText');
+    expect(ops).toContain('fillRect');
+  });
+  test('grid view numbers every tenth stitch and row from the bottom right', () => {
+    const texts = paint({}).filter((c) => c.op === 'fillText');
+    const at = (label: string) => texts.filter((c) => c.args[0] === label).map((c) => c.args as [string, number, number]);
+    expect(texts.map((c) => c.args[0]).sort()).toEqual(['10', '10', '20', '20']);
+    // stitch 10 is counted from the right: column index 10, centred at 147
+    expect(at('10').some(([, x]) => x === 147)).toBe(true);
+    // row 10 is counted from the bottom: row index 10, centred at 105
+    expect(at('10').some(([, , y]) => y === 105)).toBe(true);
+  });
+  test('grid view has thin and thick lines', () => {
+    const widths = new Set(paint({}).filter((c) => c.op === 'stroke').map((c) => c.width));
+    expect(widths.size).toBe(2);
+  });
+  test('paints only what the viewport shows', () => {
+    const all = paint({ view: 'actual' }, { ...grid, cells: Uint8Array.from({ length: 400 }, (_, i) => i % 2) });
+    const part = paint(
+      { view: 'actual', viewport: { x: 0, y: 0, width: 28, height: 20 } },
+      { ...grid, cells: Uint8Array.from({ length: 400 }, (_, i) => i % 2) },
+    );
+    expect(part.length).toBeLessThan(all.length / 10);
+  });
+});

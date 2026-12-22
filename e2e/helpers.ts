@@ -15,8 +15,9 @@ export async function drawImage(page: Page, width: number, height: number, scrip
   return Buffer.from(base64, 'base64');
 }
 
+/** A black circle covering less than half of a white picture, so white is the background yarn. */
 export const CIRCLE = `ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.fillStyle='#000';
-  ctx.beginPath();ctx.arc(w/2,h/2,w/2,0,7);ctx.fill();`;
+  ctx.beginPath();ctx.arc(w/2,h/2,w*.38,0,7);ctx.fill();`;
 
 /** Adds an EXIF orientation tag to a JPEG, as phone cameras do. */
 export function withOrientation(jpeg: Buffer, orientation: number) {
