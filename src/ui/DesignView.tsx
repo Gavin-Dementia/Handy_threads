@@ -23,6 +23,7 @@ import type { EditorAction, EditorState, Question } from './editorState';
 import { chartToPng } from './exportChart';
 import { toHex } from './fields';
 import { importPicture, loadImage } from './image';
+import { FabricSize } from './FabricSize';
 import { ImageImport } from './ImageImport';
 import { LAYERS, TOOLS, type Mode, type Tool, type Workspace } from './modes';
 import { PrintView } from './PrintView';
@@ -481,6 +482,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, bars, mo
           roam goal={goal} floats={showFloats && path.length === 0 ? floats : undefined} clashes={path.length === 0 ? clashes : undefined} brush={brush}
           selection={selection}
         />
+        {editing ? <p>圖塊 {grid.cols} 針 × {grid.rows} 行</p> : <FabricSize design={design} size={size} cols={cols} rows={rows} onChange={apply} />}
 
         {area && layer && (
           <div className="toolbar" role="group" aria-label="選取的範圍">
@@ -573,7 +575,6 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, bars, mo
             onDone={(failure) => { setPrinting(false); setExportFailed(failure); }}
           />
         )}
-        <p>{editing ? `圖塊 ${grid.cols} 針 × ${grid.rows} 行` : `織片 ${cols} 針 × ${rows} 行`}</p>
         {usedStitches.length > 0 && !editing && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
         {!editing && sticksOut(design, sizeId) && <p className="warning">有圖塊超出織片，超出的部分不會織到。到「圖片」模式可以移動它。</p>}
         {remind && !editing && (

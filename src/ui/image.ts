@@ -3,7 +3,7 @@ import { addPicture, type ColorUse, type ConvertOptions } from '../core/convert'
 import { gridSize } from '../core/gauge';
 import { extractPalette } from '../core/palette';
 import { placeVersion, updatePlacement } from '../core/placing';
-import type { Design, Gauge, Picture, PictureColor, Project, Rgb, RgbaImage, Yarn } from '../core/types';
+import type { Design, Gauge, Picture, PictureColor, Project, Rgb, RgbaImage, Size, Yarn } from '../core/types';
 import { newId } from '../platform/id';
 
 const MAX_SIDE = 2000;
@@ -44,6 +44,9 @@ export function toRgba(bitmap: ImageBitmap): RgbaImage {
   const { ctx } = draw(bitmap, { x: 0, y: 0, width, height }, width, height);
   return { width, height, data: ctx.getImageData(0, 0, width, height).data as Uint8ClampedArray };
 }
+
+/** Fills the width it is given, but never more than the height set as `--picture-height`. */
+export const asLargeAsFits = (ratio: number) => ({ width: `min(100%, calc(var(--picture-height) * ${ratio}))`, aspectRatio: String(ratio) });
 
 /** Decodes a stored picture. */
 export const loadImage = async (dataUrl: string): Promise<RgbaImage> => toRgba(await decodeImage(dataUrl));
@@ -122,14 +125,18 @@ export const roomyWidth = (size: { widthCm: number; heightCm: number }, aspect: 
 
 export const FIRST_GAUGE: Gauge = { stitchesPer10cm: 20, rowsPer10cm: 28 };
 export const FIRST_SIZE = { name: 'S', widthCm: 40, heightCm: 40 };
-const FIRST_SIZES = [FIRST_SIZE, { name: 'M', widthCm: 50, heightCm: 50 }, { name: 'L', widthCm: 60, heightCm: 60 }];
-const FROM_TOP_CM = 8;
+export type Fabric = Pick<Size, 'widthCm' | 'heightCm'>;
+/** The larger sizes keep their relation to the first one. */
+export const firstSizes = ({ widthCm, heightCm }: Fabric) =>
+  ([['S', 1], ['M', 1.25], ['L', 1.5]] as const).map(([name, k]) => ({ name, widthCm: widthCm * k, heightCm: heightCm * k }));
+/** Distance of the picture from the upper edge, as a part of the height. */
+const FROM_TOP = 0.2;
 
 const pictureOf = (dataUrl: string, image: RgbaImage): Picture => ({ dataUrl, aspect: image.height / image.width });
 
 /** The picture is placed on every size, a little below the upper edge. */
-export function newProject(name: string, blockName: string, dataUrl: string, image: RgbaImage, choice: ImportChoice): Project {
-  const sizes = FIRST_SIZES.map((size) => ({ ...size, id: newId() }));
+export function newProject(name: string, blockName: string, dataUrl: string, image: RgbaImage, choice: ImportChoice, fabric: Fabric = FIRST_SIZE): Project {
+  const sizes = firstSizes(fabric).map((size) => ({ ...size, id: newId() }));
   const { yarns, colors } = settleColors([], choice.picks);
   const project = startProject(name, {
     source: 'image', gauge: FIRST_GAUGE, sizes, yarns,
@@ -140,7 +147,7 @@ export function newProject(name: string, blockName: string, dataUrl: string, ima
     const version = block.versions[i];
     design = placeVersion(design, size.id, version.id, id);
     const k = choice.sameSize ? 1 : size.widthCm / sizes[0].widthCm;
-    const top = Math.round((FROM_TOP_CM * k * design.gauge.rowsPer10cm) / 10);
+    const top = Math.round((FROM_TOP * fabric.heightCm * k * design.gauge.rowsPer10cm) / 10);
     const { rows } = gridSize(size, design.gauge);
     design = updatePlacement(design, size.id, id, (p) => ({ ...p, bottom: rows - top - version.rows }));
   }

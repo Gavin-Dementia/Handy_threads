@@ -73,6 +73,8 @@ test.describe('on a phone', () => {
     await fits();
     await goTo(page, '外形');
     await page.getByRole('button', { name: '去掉針' }).tap();
+    // Reaching the button scrolls the upper edge of the chart away
+    await page.getByTestId('chart-scroll').scrollIntoViewIfNeeded();
     const box = (await page.getByTestId('chart').boundingBox())!;
     await page.touchscreen.tap(box.x + 20, box.y + 20);
     await expect(page.getByText('已儲存')).toBeVisible();

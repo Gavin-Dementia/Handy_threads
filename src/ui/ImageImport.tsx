@@ -1,15 +1,18 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { countsFor } from '../core/convert';
+import { gridSize, validateSize } from '../core/gauge';
 import type { Design, RgbaImage } from '../core/types';
-import { cropToDataUrl, decodeImage, loadImage, roomyWidth, sampleOf, type Crop, type ImportChoice } from './image';
+import { asLargeAsFits, cropToDataUrl, decodeImage, firstSizes, loadImage, roomyWidth, sampleOf, type Crop, type Fabric, type ImportChoice } from './image';
 import { NumberField } from './NumberField';
-import { PictureColors, usePictureColors } from './PictureColors';
+import { PictureColors, PicturePreview, usePictureColors } from './PictureColors';
 
 interface Props {
   title: string;
   nameLabel: string;
   /** The size that the width is meant for. */
   size: { name: string; widthCm: number; heightCm: number };
+  /** Lets the size be set here; for a new project, whose larger sizes follow it. */
+  onSize?(fabric: Fabric): void;
   /** Whether there are other sizes, whose blocks may follow their width. */
   severalSizes: boolean;
   /** Yarns and gauge to convert with; no yarns yet for a new project. */
@@ -19,12 +22,13 @@ interface Props {
   onCancel(): void;
 }
 
-type Corner = 'nw' | 'ne' | 'sw' | 'se';
-type Drag = { kind: Corner | 'move'; startX: number; startY: number; crop: Crop };
-const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se'];
+/** Sides first, so that the corners lie on top of them. */
+const HANDLES = ['n', 'e', 's', 'w', 'nw', 'ne', 'sw', 'se'] as const;
+type Handle = (typeof HANDLES)[number];
+type Drag = { kind: Handle; startX: number; startY: number; crop: Crop };
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-export function ImageImport({ title, nameLabel, size, severalSizes, design, onDone, onCancel }: Props) {
+export function ImageImport({ title, nameLabel, size, onSize, severalSizes, design, onDone, onCancel }: Props) {
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [crop, setCrop] = useState<Crop>({ x: 0, y: 0, width: 1, height: 1 });
   const [name, setName] = useState('');
@@ -86,8 +90,7 @@ export function ImageImport({ title, nameLabel, size, severalSizes, design, onDo
     });
   }
 
-  function startDrag(kind: Drag['kind'], e: PointerEvent) {
-    e.stopPropagation();
+  function startDrag(kind: Handle, e: PointerEvent) {
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { kind, startX: e.clientX, startY: e.clientY, crop };
   }
@@ -98,7 +101,6 @@ export function ImageImport({ title, nameLabel, size, severalSizes, design, onDo
     const scale = bitmap!.width / preview.current!.getBoundingClientRect().width;
     const dx = (e.clientX - startX) * scale;
     const dy = (e.clientY - startY) * scale;
-    if (kind === 'move') return updateCrop({ ...from, x: from.x + dx, y: from.y + dy });
     const right = from.x + from.width;
     const bottom = from.y + from.height;
     const x = kind.endsWith('w') ? clamp(from.x + dx, 0, right - 1) : from.x;
@@ -121,6 +123,10 @@ export function ImageImport({ title, nameLabel, size, severalSizes, design, onDo
     }
   }
 
+  const counts = countsFor(widthCm, settledCrop.height / settledCrop.width, design.gauge);
+  const fabric = gridSize({ ...size, id: '' }, design.gauge);
+  const tooLarge = (next: Fabric) =>
+    (firstSizes(next).some((s) => validateSize({ ...s, id: '' }, design.gauge)) ? '最大的尺寸會超過 500 × 800 格' : null);
   const percent = (value: number, total: number) => `${(value / total) * 100}%`;
   const dragProps = { onPointerMove: moveDrag, onPointerUp: () => (drag.current = null), onPointerCancel: () => (drag.current = null) };
 
@@ -134,22 +140,22 @@ export function ImageImport({ title, nameLabel, size, severalSizes, design, onDo
       {error && <p role="alert" className="error">{error}</p>}
       {bitmap && (
         <>
-          <p>拖曳方框或四角，只留下要織的部分。</p>
-          <div className="crop" data-testid="crop-area">
-            <canvas ref={preview} />
-            <div
-              className="crop-box"
-              style={{
-                left: percent(crop.x, bitmap.width), top: percent(crop.y, bitmap.height),
-                width: percent(crop.width, bitmap.width), height: percent(crop.height, bitmap.height),
-              }}
-              onPointerDown={(e) => startDrag('move', e)}
-              {...dragProps}
-            >
-              {CORNERS.map((c) => (
-                <span key={c} className={`handle ${c}`} onPointerDown={(e) => startDrag(c, e)} {...dragProps} />
-              ))}
+          <div className="pictures">
+            <div className="crop" data-testid="crop-area" style={asLargeAsFits(bitmap.width / bitmap.height)}>
+              <canvas ref={preview} />
+              <div
+                className="crop-box"
+                style={{
+                  left: percent(crop.x, bitmap.width), top: percent(crop.y, bitmap.height),
+                  width: percent(crop.width, bitmap.width), height: percent(crop.height, bitmap.height),
+                }}
+              >
+                {HANDLES.map((c) => (
+                  <span key={c} className={`handle ${c}`} onPointerDown={(e) => startDrag(c, e)} {...dragProps} />
+                ))}
+              </div>
             </div>
+            {sample && colors.picks.length > 0 && <PicturePreview image={sample} picks={colors.picks} design={design} counts={counts} clean={clean} />}
           </div>
           <div className="fields">
             <NumberField label="裁切左邊" rule="nonNegative" value={crop.x} onCommit={(x) => updateCrop({ ...crop, x })} suffix="px" />
@@ -161,6 +167,17 @@ export function ImageImport({ title, nameLabel, size, severalSizes, design, onDo
             {nameLabel}
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
+          {onSize && (
+            <>
+              <h3>織片大小</h3>
+              <div className="fields">
+                <NumberField label={`織片寬（尺寸 ${size.name}）`} suffix="cm" value={size.widthCm} validate={(widthCm) => tooLarge({ ...size, widthCm })} onCommit={(widthCm) => onSize({ ...size, widthCm })} />
+                <NumberField label={`織片高（尺寸 ${size.name}）`} suffix="cm" value={size.heightCm} validate={(heightCm) => tooLarge({ ...size, heightCm })} onCommit={(heightCm) => onSize({ ...size, heightCm })} />
+              </div>
+              <p>織片 {fabric.cols} 針 × {fabric.rows} 行</p>
+              <p className="hint">{firstSizes(size).slice(1).map((s) => `${s.name} 是 ${s.name === 'M' ? 1.25 : 1.5} 倍`).join('，')}。之後每個尺寸都能分別改。</p>
+            </>
+          )}
           <h3>轉成格子</h3>
           {severalSizes && (
             <div role="group" aria-label="各尺寸的大小">
@@ -178,7 +195,7 @@ export function ImageImport({ title, nameLabel, size, severalSizes, design, onDo
             <NumberField label={`圖案寬度（尺寸 ${size.name}）`} value={widthCm} onCommit={setWidth} suffix="cm" />
           </div>
           <label className="check"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />清除孤立針</label>
-          <PictureColors colors={colors} image={sample} design={design} counts={countsFor(widthCm, settledCrop.height / settledCrop.width, design.gauge)} clean={clean} />
+          <PictureColors colors={colors} design={design} />
           <p className="hint">寬度和顏色之後都能再改。</p>
         </>
       )}

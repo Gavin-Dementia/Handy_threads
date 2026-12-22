@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { CIRCLE, createProject, drawImage, withOrientation } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { CIRCLE, createBlank, createProject, drawImage, withOrientation } from './helpers';
 
 test('imports a cropped picture and opens the new project', async ({ page }) => {
   await page.goto('/');
@@ -52,4 +52,99 @@ test('a project is still there after reloading', async ({ page }) => {
   await createProject(page, undefined, '圍巾');
   await page.goto('/');
   await expect(page.getByRole('button', { name: '開啟 圍巾' })).toBeVisible();
+});
+
+async function openPicture(page: Page, width = 300, height = 200) {
+  await page.goto('/');
+  const buffer = await drawImage(page, width, height, CIRCLE);
+  await page.getByRole('button', { name: '新作品' }).click();
+  await page.getByLabel('選擇圖片').setInputFiles({ name: 'cat.png', mimeType: 'image/png', buffer });
+  await expect(page.getByTestId('picture-preview')).toBeVisible();
+}
+const setField = async (page: Page, label: string, value: number) => {
+  await page.getByLabel(label, { exact: true }).fill(String(value));
+  await page.getByLabel(label, { exact: true }).press('Enter');
+};
+
+test('each side is cropped by itself, and the frame does not move as a whole', async ({ page }) => {
+  await openPicture(page);
+  await expect(page.getByText('拖曳方框')).toHaveCount(0);
+  const box = (await page.getByTestId('crop-area').boundingBox())!;
+  const crop = async () => Promise.all(['左邊', '上邊', '寬度', '高度'].map(async (n) => Number(await page.getByLabel(`裁切${n}`).inputValue())));
+  const drag = async (x1: number, y1: number, x2: number, y2: number) => {
+    await page.mouse.move(box.x + box.width * x1, box.y + box.height * y1);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * x2, box.y + box.height * y2, { steps: 4 });
+    await page.mouse.up();
+  };
+  const near = async (expected: number[]) => (await crop()).forEach((v, i) => expect(Math.abs(v - expected[i]), `${i}`).toBeLessThanOrEqual(3));
+  // Sideways movement does nothing to the upper and lower side, and the other way round
+  await drag(0, 0.5, 0.1, 0.7);
+  await near([30, 0, 270, 200]);
+  await drag(1, 0.5, 0.8, 0.3);
+  await near([30, 0, 210, 200]);
+  await drag(0.4, 0, 0.6, 0.2);
+  await near([30, 40, 210, 160]);
+  await drag(0.4, 1, 0.3, 0.9);
+  await near([30, 40, 210, 140]);
+  const before = await crop();
+  await drag(0.45, 0.5, 0.6, 0.6);
+  expect(await crop()).toEqual(before);
+});
+
+test('the preview is as large as the picture beside it, in the proportions of the knitting', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const [w, h] of [[300, 200], [200, 300]]) {
+    await openPicture(page, w, h);
+    const picture = (await page.getByTestId('crop-area').boundingBox())!;
+    const preview = (await page.getByTestId('picture-preview').boundingBox())!;
+    expect(preview.x).toBeGreaterThan(picture.x + picture.width);
+    expect(Math.abs(preview.y - picture.y)).toBeLessThan(3);
+    expect(Math.abs(preview.width - picture.width)).toBeLessThan(8);
+    expect(preview.width / preview.height).toBeCloseTo(w / h, 1);
+    expect(Math.max(preview.width, preview.height)).toBeGreaterThan(350);
+  }
+});
+
+test('the preview and the picture fit a phone, one above the other', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPicture(page);
+  const picture = (await page.getByTestId('crop-area').boundingBox())!;
+  const preview = (await page.getByTestId('picture-preview').boundingBox())!;
+  expect(preview.y).toBeGreaterThan(picture.y + picture.height);
+  expect(preview.width).toBeGreaterThan(280);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('the width and height of the fabric are set for a new project', async ({ page }) => {
+  await openPicture(page, 200, 200);
+  await expect(page.getByText('織片 80 針 × 112 行')).toBeVisible();
+  await setField(page, '織片寬（尺寸 S）', 20);
+  await setField(page, '織片高（尺寸 S）', 50);
+  await expect(page.getByText('織片 40 針 × 140 行')).toBeVisible();
+  await expect(page.getByLabel('圖案寬度（尺寸 S）')).toHaveValue('12');
+  await page.getByLabel('織片寬（尺寸 S）').fill('999');
+  await expect(page.getByRole('alert')).toContainText('500 × 800');
+  await page.getByLabel('織片寬（尺寸 S）').fill('20');
+  await page.getByRole('button', { name: '使用這張圖' }).click();
+  await expect(page.getByText('40 針 × 140 行').first()).toBeVisible();
+  // The larger sizes keep their relation to the first
+  await page.getByRole('button', { name: '尺寸 L', exact: true }).click();
+  await expect(page.getByText('60 針 × 210 行').first()).toBeVisible();
+});
+
+test('the width and height of the fabric are changed under the chart', async ({ page }) => {
+  await createProject(page);
+  // Also in sight while a block is selected
+  await page.getByRole('button', { name: '選取織圖上的 a' }).click();
+  await expect(page.getByLabel('織片寬', { exact: true })).toBeInViewport();
+  await setField(page, '織片寬', 30);
+  await setField(page, '織片高', 60);
+  await expect(page.getByText('60 針 × 168 行').first()).toBeVisible();
+  await page.getByRole('button', { name: '上一步' }).click();
+  await expect(page.getByLabel('織片高', { exact: true })).toHaveValue('40');
+  await createBlank(page);
+  await setField(page, '織片寬', 30);
+  await setField(page, '織片高', 25);
+  await expect(page.getByText('30 針 × 25 行').first()).toBeVisible();
 });

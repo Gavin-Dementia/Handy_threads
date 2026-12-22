@@ -3,7 +3,7 @@ import { convertColors, matchColors, type ColorUse, type Counts } from '../core/
 import { extractPalette } from '../core/palette';
 import type { Design, PictureColor, Rgb, RgbaImage } from '../core/types';
 import { toHex } from './fields';
-import { MAX_PICTURE_COLORS, settleColors, type ColorPick } from './image';
+import { asLargeAsFits, MAX_PICTURE_COLORS, settleColors, type ColorPick } from './image';
 import { NumberField } from './NumberField';
 import { MAX_YARNS } from './YarnPanel';
 
@@ -36,16 +36,10 @@ export function usePictureColors(image: RgbaImage | null, { yarns }: Yarns, know
   return { count, setCount: setAsked, picks, setUse: (color: Rgb, use: ColorUse) => setChanged({ ...changed, [color.join()]: use }) };
 }
 
-interface Props {
-  colors: ReturnType<typeof usePictureColors>;
-  image: RgbaImage | null;
-  design: Yarns & Pick<Design, 'gauge'>;
-  counts: Counts;
-  clean: boolean;
-}
+interface Props { colors: ReturnType<typeof usePictureColors>; design: Yarns }
 
-/** Shows what a picture will look like as stitches, and lets every one of its colours be given a yarn. */
-export function PictureColors({ colors: { count, setCount, picks, setUse }, image, design, counts, clean }: Props) {
+/** Lets every colour of a picture be given a yarn. */
+export function PictureColors({ colors: { count, setCount, picks, setUse }, design }: Props) {
   const { yarns } = design;
   const added = picks.filter((p) => p.use === 'new').length;
   return (
@@ -54,7 +48,6 @@ export function PictureColors({ colors: { count, setCount, picks, setUse }, imag
         label="從圖片挑幾種線色" suffix="種" value={count} onCommit={setCount}
         validate={(v) => (Number.isInteger(v) && v <= MAX_PICTURE_COLORS ? null : `請輸入 1 到 ${MAX_PICTURE_COLORS} 的整數`)}
       />
-      {image && picks.length > 0 && <Preview image={image} picks={picks} design={design} counts={counts} clean={clean} />}
       {yarns.length > 0 && picks.length > 0 && (
         <>
           <ul className="picture-colors" aria-label="圖片的顏色">
@@ -88,7 +81,10 @@ export function PictureColors({ colors: { count, setCount, picks, setUse }, imag
   );
 }
 
-function Preview({ image, picks, design, counts: { cols, rows }, clean }: Pick<Props, 'design' | 'counts' | 'clean'> & { image: RgbaImage; picks: ColorPick[] }) {
+interface PreviewProps { image: RgbaImage; picks: ColorPick[]; design: Yarns & Pick<Design, 'gauge'>; counts: Counts; clean: boolean }
+
+/** What a picture will look like as stitches, in the proportions of the knitting. */
+export function PicturePreview({ image, picks, design, counts: { cols, rows }, clean }: PreviewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { yarns, backgroundIndex, gauge } = design;
   useEffect(() => {
@@ -107,7 +103,7 @@ function Preview({ image, picks, design, counts: { cols, rows }, clean }: Pick<P
   }, [image, picks, yarns, backgroundIndex, cols, rows, clean]);
   return (
     <figure className="picture-preview">
-      <canvas ref={canvas} width={cols} height={rows} data-testid="picture-preview" style={{ aspectRatio: `${cols / gauge.stitchesPer10cm} / ${rows / gauge.rowsPer10cm}` }} />
+      <canvas ref={canvas} width={cols} height={rows} data-testid="picture-preview" style={asLargeAsFits((cols * gauge.rowsPer10cm) / (rows * gauge.stitchesPer10cm))} />
       <figcaption>預覽：{cols} 針 × {rows} 行，透明的地方顯示底色</figcaption>
     </figure>
   );

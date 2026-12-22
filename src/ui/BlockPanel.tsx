@@ -11,7 +11,7 @@ import type { Question } from './editorState';
 import { TextField } from './fields';
 import { decodeImage, MAX_PICTURE_COLORS, sampleOf, settleColors, yarnsFromImage } from './image';
 import { NumberField } from './NumberField';
-import { PictureColors, usePictureColors } from './PictureColors';
+import { PictureColors, PicturePreview, usePictureColors } from './PictureColors';
 
 const sizeName = (design: Design, version: Version) => design.sizes.find((s) => s.id === version.sizeId)?.name ?? '自訂';
 export const versionName = (design: Design, version: Version) => `${sizeName(design, version)}（${version.cols} × ${version.rows}）`;
@@ -159,7 +159,8 @@ function Reconvert({ design, block, version, dataUrl, aspect, withPicture, busy 
         <NumberField label="寬度" suffix="針" value={cols} validate={(v) => ((Number.isInteger(v) && v <= MAX_COLS ? null : `請輸入 1 到 ${MAX_COLS} 的整數`) ?? (rowsForCols(v, aspect, design.gauge) > MAX_ROWS ? `會超過 ${MAX_ROWS} 行` : null))} onCommit={setCols} />
       </div>
       <label className="check"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />清除孤立針</label>
-      <PictureColors colors={colors} image={sample} design={design} counts={{ cols, rows: Math.min(rows, MAX_ROWS) }} clean={clean} />
+      {sample && colors.picks.length > 0 && <PicturePreview image={sample} picks={colors.picks} design={design} counts={{ cols, rows: Math.min(rows, MAX_ROWS) }} clean={clean} />}
+      <PictureColors colors={colors} design={design} />
       <div className="actions">
         <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => reconvert(next, version.id, image, cols, clean, chosen)), (d) => (findVersion(d.blocks, version.id)?.version.edited ? 'reconvert' : undefined))}>重新轉換這個大小</button>
         <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => addVersion(next, block.id, image, cols, clean, newId(), chosen)))}>另外轉成自訂大小</button>
