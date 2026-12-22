@@ -83,6 +83,7 @@ export function setCells(design: Design, id: string, cells: CellPosition[], valu
   const { cols, rows } = surfaceSize(design, id);
   const old = design.paint[id];
   const oldMarks = old && old.cols === cols && old.rows === rows ? old.marks : {};
+  if (value === TRANSPARENT && !cells.some(({ col, row }) => oldMarks[row]?.[col] !== undefined)) return design;
   const below = value === design.backgroundIndex ? blocksOn(design, id, cols, rows) : null;
   const changed: SizeLayer<number>['marks'] = {};
   for (const { col, row } of cells) {

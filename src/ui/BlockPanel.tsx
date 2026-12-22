@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { findVersion, shownSize, topLeft } from '../core/blocks';
 import { surfaceSize } from '../core/chart';
-import { addVersion, isEmpty, reconvert, recolor, rowsForCols } from '../core/convert';
+import { addVersion, canRecolor, isEmpty, reconvert, recolor, rowsForCols } from '../core/convert';
 import { MAX_COLS, MAX_ROWS } from '../core/gauge';
 import { centrePlacement, copyLayout, deleteBlock, movePlacement, placeVersion, sizesWithBlocks, timesPlaced } from '../core/placing';
 import type { Block, Design, Placement, RgbaImage, Version } from '../core/types';
@@ -24,12 +24,14 @@ interface Props {
   onChoose(placementId: string): void;
   onChange(design: Design, ask?: Question): void;
   onImport(): void;
-  /** Reads a picture, then changes the design as it is by then. */
-  withPicture(pictureId: string, change: (design: Design, image: RgbaImage) => Design, ask?: Question): void;
+  /** Reads a picture, then changes the design as it is by then. `ask` looks at that design, too. */
+  withPicture(pictureId: string, change: (design: Design, image: RgbaImage) => Design, ask?: (design: Design) => Question | undefined): void;
+  /** A picture is being read. */
+  busy: boolean;
 }
 
 /** The blocks of a project, and what can be set for the one picked on the chart. */
-export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImport, withPicture }: Props) {
+export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImport, withPicture, busy }: Props) {
   /** The version offered for each block; the one for this size unless another was picked. */
   const [picked, setPicked] = useState<Record<string, string>>({});
   const here = design.placements[sizeId] ?? [];
@@ -89,17 +91,17 @@ export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImpor
       {chosen && found && (
         <Chosen
           key={`${chosen.id} ${chosen.versionId} ${found.version.cols}`} design={design} sizeId={sizeId} placement={chosen} block={found.block} version={found.version}
-          onChange={onChange} withPicture={withPicture}
+          onChange={onChange} withPicture={withPicture} busy={busy}
         />
       )}
-      <Colors design={design} withPicture={withPicture} />
+      <Colors design={design} withPicture={withPicture} busy={busy} />
     </>
   );
 }
 
-interface ChosenProps extends Pick<Props, 'design' | 'sizeId' | 'onChange' | 'withPicture'> { placement: Placement; block: Block; version: Version }
+interface ChosenProps extends Pick<Props, 'design' | 'sizeId' | 'onChange' | 'withPicture' | 'busy'> { placement: Placement; block: Block; version: Version }
 
-function Chosen({ design, sizeId, placement, block, version, onChange, withPicture }: ChosenProps) {
+function Chosen({ design, sizeId, placement, block, version, onChange, withPicture, busy }: ChosenProps) {
   const [cols, setCols] = useState(version.cols);
   const [clean, setClean] = useState(false);
   const fabric = surfaceSize(design, sizeId);
@@ -134,8 +136,8 @@ function Chosen({ design, sizeId, placement, block, version, onChange, withPictu
           <p>{cols} 針 × {rows} 行</p>
           <label className="check"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />清除孤立針</label>
           <div className="actions">
-            <button disabled={rows! > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => reconvert(d, version.id, image, cols, clean), version.edited ? 'reconvert' : undefined)}>重新轉換這個大小</button>
-            <button disabled={rows! > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => addVersion(d, block.id, image, cols, clean, newId()))}>另外轉成自訂大小</button>
+            <button disabled={busy || rows! > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => reconvert(d, version.id, image, cols, clean), (d) => (findVersion(d.blocks, version.id)?.version.edited ? 'reconvert' : undefined))}>重新轉換這個大小</button>
+            <button disabled={busy || rows! > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => addVersion(d, block.id, image, cols, clean, newId()))}>另外轉成自訂大小</button>
           </div>
         </>
       )}
@@ -144,18 +146,17 @@ function Chosen({ design, sizeId, placement, block, version, onChange, withPictu
 }
 
 /** Choosing all yarns anew only makes sense while nothing but the first picture depends on them. */
-function Colors({ design, withPicture }: Pick<Props, 'design' | 'withPicture'>) {
+function Colors({ design, withPicture, busy }: Pick<Props, 'design' | 'withPicture' | 'busy'>) {
   const [count, setCount] = useState(Math.max(4, design.yarns.length));
-  const [block, ...others] = design.blocks;
-  const painted = Object.values(design.paint).some((layer) => Object.keys(layer.marks).length > 0);
-  if (!block?.pictureId || others.length > 0 || painted || block.versions.some((v) => v.edited)) return null;
+  if (!canRecolor(design)) return null;
+  const [block] = design.blocks;
   return (
     <section className="panel" aria-label="重新選色">
       <h2>線色</h2>
       <p className="hint">從圖片重新挑選線色，會換掉現在的線。開始修改格子或加入別的圖塊後，就不能再用。</p>
       <div className="auto-colors">
         <NumberField label="色數（1–12）" value={count} validate={(v) => (Number.isInteger(v) && v <= MAX_YARNS ? null : '請輸入 1 到 12 的整數')} onCommit={setCount} />
-        <button onClick={() => withPicture(block.pictureId!, (d, image) => recolor(d, image, yarnsFromImage(image, count)))}>重新自動選色</button>
+        <button disabled={busy} onClick={() => withPicture(block.pictureId!, (d, image) => recolor(d, image, yarnsFromImage(image, count)))}>重新自動選色</button>
       </div>
     </section>
   );

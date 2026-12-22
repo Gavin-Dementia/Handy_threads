@@ -85,8 +85,15 @@ export function addVersion(design: Design, blockId: string, image: RgbaImage, co
 
 export const isEmpty = (version: Version): boolean => version.runs.every((row) => row.every((n, i) => i % 2 === 0 || n === -1));
 
+/** Whether nothing but one untouched picture depends on the yarns. */
+export function canRecolor({ blocks, paint }: Design): boolean {
+  return blocks.length === 1 && blocks[0].pictureId !== null && !blocks[0].versions.some((v) => v.edited)
+    && !Object.values(paint).some((layer) => Object.keys(layer.marks).length > 0);
+}
+
 /** Replaces all yarns, for a project with nothing but its first picture. Versions keep their size. */
 export function recolor(design: Design, image: RgbaImage, yarns: Yarn[]): Design {
+  if (!canRecolor(design)) return design;
   const colors = yarns.map((y) => y.color);
   return {
     ...design, yarns, backgroundIndex: 0,

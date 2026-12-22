@@ -266,6 +266,90 @@ test('says why a picture without a fitting yarn cannot be seen', async ({ page }
   await expect(page.getByText(/這個圖塊的顏色都和底色最接近，所以看不到/)).toBeVisible();
 });
 
+/** Every picture takes this long to read from now on. */
+const slowPictures = (page: Page) => page.evaluate(() => {
+  const real = window.createImageBitmap.bind(window);
+  window.createImageBitmap = (async (...args: Parameters<typeof real>) => {
+    await new Promise((r) => setTimeout(r, 1000));
+    return real(...args);
+  }) as typeof window.createImageBitmap;
+});
+
+test('dragging over bare fabric keeps what can be redone', async ({ page }) => {
+  await withBlock(page);
+  await list(page).getByRole('button', { name: '放上 圖塊 1' }).click();
+  await setField(page, '距右', 0);
+  await page.getByRole('button', { name: '復原' }).click();
+  await drag(page, [15, 15], [17, 17]);
+  await page.getByRole('button', { name: '重做' }).click();
+  await list(page).getByRole('button', { name: '選取織圖上的 圖塊 1' }).click();
+  await expect(page.getByLabel('距右')).toHaveValue('0');
+});
+
+test('a covered block picked from the list is the one that moves', async ({ page }) => {
+  await withBlock(page);
+  await list(page).getByRole('button', { name: '放上 圖塊 1' }).click();
+  await act(page, '複製');
+  await setField(page, '距右', 9);
+  await setField(page, '距下', 9);
+  await expect(actions(page).getByRole('button', { name: '上移一層' })).toBeDisabled();
+  await list(page).getByRole('button', { name: '選取織圖上的 圖塊 1' }).click();
+  await expect(actions(page).getByRole('button', { name: '下移一層' })).toBeDisabled();
+  await drag(page, [8, 9], [5, 9]);
+  await expect(page.getByLabel('距右')).toHaveValue('12');
+  await expect(actions(page).getByRole('button', { name: '下移一層' })).toBeDisabled();
+});
+
+test('a click still picks the upper one of two blocks', async ({ page }) => {
+  await withBlock(page);
+  await list(page).getByRole('button', { name: '放上 圖塊 1' }).click();
+  await act(page, '複製');
+  await setField(page, '距右', 9);
+  await setField(page, '距下', 9);
+  await list(page).getByRole('button', { name: '選取織圖上的 圖塊 1' }).click();
+  await click(page, 8, 9);
+  await expect(actions(page).getByRole('button', { name: '上移一層' })).toBeDisabled();
+});
+
+test('choosing yarns again is dropped when something was painted meanwhile', async ({ page }) => {
+  await createProject(page);
+  await slowPictures(page);
+  await page.getByLabel('色數（1–12）').fill('1');
+  await page.getByRole('button', { name: '重新自動選色' }).click();
+  await goTo(page, '上色');
+  await page.getByRole('button', { name: '用 線 B 作畫' }).click();
+  await click(page, 1, 1, 80, 112);
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole('button', { name: '用 線 B 作畫' })).toBeVisible();
+  await expect(page.getByTestId('chart')).toBeVisible();
+});
+
+test('a picture that finishes after leaving for the knitting view changes nothing', async ({ page }) => {
+  await createProject(page);
+  await slowPictures(page);
+  await list(page).getByRole('button', { name: '選取織圖上的 a' }).click();
+  await setField(page, '寬度', 20);
+  await page.getByRole('button', { name: '重新轉換這個大小' }).click();
+  await expect(page.getByRole('button', { name: '重新轉換這個大小' })).toBeDisabled();
+  await goTo(page, '照著織');
+  await page.waitForTimeout(1500);
+  await goTo(page, '圖片');
+  await expect(page.getByRole('combobox', { name: 'a 的大小' }).getByRole('option').first()).toHaveText('S（48 × 67）');
+});
+
+test('an import can be cancelled while the picture is being read', async ({ page }) => {
+  await createProject(page);
+  const buffer = await drawImage(page, 60, 60, CIRCLE);
+  await page.getByRole('button', { name: '匯入圖片' }).click();
+  await page.getByLabel('選擇圖片').setInputFiles({ name: '花.png', mimeType: 'image/png', buffer });
+  await expect(page.getByLabel('裁切寬度')).toBeVisible();
+  await slowPictures(page);
+  await page.getByRole('button', { name: '使用這張圖' }).click();
+  await page.getByRole('button', { name: '取消' }).click();
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole('listitem', { name: '圖塊 花' })).toHaveCount(0);
+});
+
 /** A project file as the last release wrote it. */
 async function oldFile(page: Page) {
   const picture = await drawImage(page, 100, 100, CIRCLE);

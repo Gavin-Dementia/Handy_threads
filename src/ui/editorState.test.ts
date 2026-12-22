@@ -185,3 +185,12 @@ describe('resizing a blank chart', () => {
     expect(resize(start(painted(), { s: 12 }), 40, 50).project.progress).toEqual({ s: 12 });
   });
 });
+
+test('a design that did not change leaves history and open questions alone', () => {
+  const s = start();
+  const undone = editorReducer(apply(s, { ...s.project.design, maxFloatCm: 3 }), { type: 'undo' });
+  expect(undone.future).toHaveLength(1);
+  expect(apply(undone, undone.project.design)).toBe(undone);
+  const asked = editorReducer(s, { type: 'applyDesign', design: { ...s.project.design }, ask: 'layout' });
+  expect(apply(asked, asked.project.design)).toBe(asked);
+});

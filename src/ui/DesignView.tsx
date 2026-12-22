@@ -10,7 +10,7 @@ import {
   copyPlacement, detachPlacement, movePlacement, removePlacement, saveArea, stackPlacement, sticksOut, timesPlaced, turnShown, updatePlacement,
 } from '../core/placing';
 import { stitchById } from '../core/stitches';
-import type { Design, RgbaImage } from '../core/types';
+import type { Design, Placement, RgbaImage } from '../core/types';
 import { estimateYarn, findLongFloats } from '../core/yarn';
 import { newId } from '../platform/id';
 import type { Platform } from '../platform/types';
@@ -115,6 +115,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
   const chosen = (workspace === 'picture' && design.placements[sizeId]?.find((p) => p.id === chosenId)) || null;
   /** Where the block being dragged was when it was taken hold of. */
   const grabbed = useRef<{ id: string; right: number; bottom: number } | null>(null);
+  const blockAt = (list: Placement[], at: CellPosition) => placementAt(design.blocks, list, grid.cols, grid.rows, at);
   /** Said until the design changes again. */
   const [done, setDone] = useState<{ text: string; design: Design } | null>(null);
 
@@ -131,12 +132,23 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
   const latest = useRef(design);
   latest.current = design;
 
-  function withPicture(pictureId: string, change: (design: Design, image: RgbaImage) => Design, ask?: Question) {
+  /** Pictures being read. Leaving this view drops their results, because the project may go on without it. */
+  const [reading, setReading] = useState(false);
+  const shownHere = useRef(false);
+  useEffect(() => {
+    shownHere.current = true;
+    return () => { shownHere.current = false; };
+  }, []);
+  async function withPicture(pictureId: string, change: (design: Design, image: RgbaImage) => Design, ask?: (design: Design) => Question | undefined) {
     setUnreadable(false);
-    loadImage(design.pictures[pictureId].dataUrl).then(
-      (image) => apply(change(latest.current, image), ask),
-      () => setUnreadable(true),
-    );
+    setReading(true);
+    const image = await loadImage(design.pictures[pictureId].dataUrl).catch(() => null);
+    if (!shownHere.current) return;
+    setReading(false);
+    const now = latest.current;
+    if (!image) setUnreadable(true);
+    // The block may have been deleted or undone in the meantime.
+    else if (now.pictures[pictureId]) apply(change(now, image), ask?.(now));
   }
   /** The next touch should move the block that was just put there. */
   function chooseBlock(id: string) {
@@ -232,7 +244,8 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
       setArea([at, done.at(-1)!]);
     } else if (tool === 'block') {
       const { col, row } = done.at(-1)!;
-      if (col !== at.col || row !== at.row) apply(drawn(done));
+      if (!grabbed.current || (col === at.col && row === at.row)) setChosenId(blockAt(design.placements[sizeId] ?? [], at)?.id ?? null);
+      else apply(drawn(done));
       grabbed.current = null;
     } else if (tool === 'glow') {
       if (under !== NO_STITCH) apply(toggleHighlight(design, sizeId, floodCells(grid, at.col, at.row)));
@@ -248,8 +261,8 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
   const brush: Brush | undefined = tool === 'move' && !floating ? undefined : {
     start(at) {
       if (tool === 'block') {
-        const { cols, rows } = grid;
-        const hit = placementAt(design.blocks, design.placements[sizeId] ?? [], cols, rows, at);
+        // The chosen block can be dragged even where another one covers it; a plain click picks the upper one.
+        const hit = (chosen && blockAt([chosen], at)) ?? blockAt(design.placements[sizeId] ?? [], at);
         grabbed.current = hit;
         setChosenId(hit?.id ?? null);
       }
@@ -521,7 +534,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
           {workspace === 'picture' && (
             <BlockPanel
               design={design} sizeId={sizeId} chosen={chosen} onChoose={chooseBlock} onChange={apply}
-              onImport={() => setImporting(true)} withPicture={withPicture}
+              onImport={() => setImporting(true)} withPicture={withPicture} busy={reading}
             />
           )}
           {editing && (

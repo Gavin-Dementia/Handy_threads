@@ -86,6 +86,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   const { project, past, future, pending } = state;
   switch (action.type) {
     case 'applyDesign': {
+      // Nothing to undo, so what can be redone stays.
+      if (action.design === project.design) return state;
       if (validateDesign(action.design)) return { ...state, refused: true };
       const reason = action.ask ?? (cutsDrawing(project.design, action.design) ? 'cut' : null);
       const design = fitLayers(action.design);

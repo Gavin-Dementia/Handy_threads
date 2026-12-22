@@ -139,3 +139,9 @@ describe('a blank chart', () => {
     expect(buildChart(d, 's').grid.cells[4 * 40 + 3]).toBe(1);
   });
 });
+
+test('taking away paint that is not there changes nothing', () => {
+  const painted = setCells(makeDesign(), 's', [{ col: 1, row: 1 }], 1);
+  expect(setCells(painted, 's', [{ col: 5, row: 5 }], TRANSPARENT)).toBe(painted);
+  expect(setCells(painted, 's', [{ col: 1, row: 1 }], TRANSPARENT)).not.toBe(painted);
+});

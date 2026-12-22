@@ -35,6 +35,12 @@ export function ImageImport({ title, nameLabel, size, severalSizes, colors, onDo
   const widthCm = width ?? roomyWidth(size, crop.height / crop.width);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** False once the form was cancelled or left. */
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
   const preview = useRef<HTMLCanvasElement>(null);
   const drag = useRef<Drag | null>(null);
 
@@ -101,7 +107,9 @@ export function ImageImport({ title, nameLabel, size, severalSizes, colors, onDo
     setBusy(true);
     try {
       const url = await cropToDataUrl(bitmap!, crop);
-      await onDone(url, await loadImage(url), { given: name.trim(), fileName }, { widthCm, sameSize, clean, newColors });
+      const image = await loadImage(url);
+      if (!open.current) return;
+      await onDone(url, image, { given: name.trim(), fileName }, { widthCm, sameSize, clean, newColors });
     } catch {
       setError('處理圖片時發生問題，請換一張較小的圖片再試');
       setBusy(false);

@@ -5,7 +5,7 @@ import { addPicture, addVersion, convert, countsFor, isEmpty, reconvert, recolor
 import { TRANSPARENT } from './grid';
 import { turnShown } from './placing';
 import { makeDesign, makeYarn } from './testing';
-import type { Block, Rgb, RgbaImage } from './types';
+import type { Block, Design, Rgb, RgbaImage } from './types';
 
 const gauge = { stitchesPer10cm: 20, rowsPer10cm: 28 };
 const [GREY, WHITE, RED]: Rgb[] = [[128, 128, 128], [255, 255, 255], [200, 0, 0]];
@@ -97,4 +97,17 @@ test('new yarns for the first picture convert every version again at its own siz
   expect([d.yarns.length, d.backgroundIndex]).toEqual([3, 0]);
   expect(d.blocks[0].versions.map((v) => [v.cols, v.rows])).toEqual([[48, 67], [60, 84], [72, 101]]);
   expect(new Set(versionGrid(d.blocks[0].versions[2]).cells)).toEqual(new Set([TRANSPARENT, 1, 2]));
+});
+
+test('new yarns are refused once anything else depends on the old ones', () => {
+  const again = (d: Design) => recolor(d, image('rw', 'gr'), [makeYarn('a', RED)]);
+  const base = makeDesign();
+  const [block] = base.blocks;
+  for (const d of [
+    setCells(base, 's', [{ col: 1, row: 1 }], 1),
+    { ...base, blocks: [block, { ...block, id: 'other' }] },
+    { ...base, blocks: [{ ...block, versions: block.versions.map((v) => ({ ...v, edited: true })) }] },
+    { ...base, blocks: [{ ...block, pictureId: null }] },
+  ]) expect(again(d)).toBe(d);
+  expect(again(base).yarns).toHaveLength(1);
 });
