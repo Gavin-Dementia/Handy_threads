@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { CellPosition, PlacedStitch } from '../core/chart';
 import type { Design, Grid } from '../core/types';
 import type { Float } from '../core/yarn';
-import { cellAt, cellSize, drawChart, hidesSymbols, MARGIN, type View } from './drawChart';
+import { cellAt, drawChart, hidesSymbols, MARGIN, screenCellSize, type View } from './drawChart';
 
 export interface Brush {
   start(cell: CellPosition): void;
@@ -33,6 +34,7 @@ export const MAX_STITCH_PX = 48;
 
 export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, floats, stitches, highlight, selection, brush }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
+  const space = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   /** Only makes the chart redraw; the position itself is read from the frame. */
@@ -49,10 +51,12 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
   const fitHeight = (frame.height - margin) / (grid.rows * ratio);
   const fitted = Math.max(0.2, fit === 'all' ? Math.min(fitWidth, fitHeight) : fitWidth);
   const stitch = Math.min(MAX_STITCH_PX, Math.floor(fitted * zoom * 100) / 100);
-  const cell = cellSize(design.gauge, stitch);
+  const dpr = window.devicePixelRatio || 1;
+  const cell = screenCellSize(design.gauge, stitch, view, dpr, zoom > 1 ? undefined : {
+    width: fitWidth, height: fit === 'all' ? fitHeight * ratio : Infinity,
+  });
   const total = { width: grid.cols * cell.width + margin, height: grid.rows * cell.height + margin };
   // The canvas covers whole screen pixels; otherwise the browser stretches it and blurs every line.
-  const dpr = window.devicePixelRatio || 1;
   const whole = (v: number) => Math.floor(v * dpr + 0.001) / dpr;
   const shown = { width: whole(Math.min(frame.width, total.width)), height: whole(Math.min(frame.height, total.height)) };
 
@@ -71,16 +75,47 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     if (frame.width > 0 && zoom > maxZoom + 0.001) onZoom(maxZoom);
   });
 
-  // Keep the middle of the view in place while zooming.
-  const lastStitch = useRef(stitch);
+  // Keep the stitch under the pointer in place while zooming with the wheel, otherwise the middle of the view.
+  const lastCell = useRef(cell);
+  const anchor = useRef<{ x: number; y: number; col: number; row: number } | null>(null);
   useLayoutEffect(() => {
     const el = scroller.current!;
-    const k = stitch / lastStitch.current;
-    lastStitch.current = stitch;
-    if (!Number.isFinite(k) || k === 1) return;
-    el.scrollLeft = (el.scrollLeft + el.clientWidth / 2) * k - el.clientWidth / 2;
-    el.scrollTop = (el.scrollTop + el.clientHeight / 2) * k - el.clientHeight / 2;
-  }, [stitch]);
+    const kx = cell.width / lastCell.current.width;
+    const ky = cell.height / lastCell.current.height;
+    lastCell.current = cell;
+    if (!Number.isFinite(kx) || !Number.isFinite(ky) || (kx === 1 && ky === 1)) return;
+    if (anchor.current) {
+      const { x, y, col, row } = anchor.current;
+      const at = space.current!.getBoundingClientRect();
+      el.scrollLeft += at.left + col * cell.width - x;
+      el.scrollTop += at.top + row * cell.height - y;
+      return;
+    }
+    el.scrollLeft = (el.scrollLeft + el.clientWidth / 2) * kx - el.clientWidth / 2;
+    el.scrollTop = (el.scrollTop + el.clientHeight / 2) * ky - el.clientHeight / 2;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `cell` is a new object every time
+  }, [cell.width, cell.height]);
+
+  // React listens to the wheel passively, which would let the browser zoom the whole page.
+  const zoomBy = useRef<(e: WheelEvent) => void>(() => {});
+  zoomBy.current = (e) => {
+    const at = space.current!.getBoundingClientRect();
+    anchor.current = { x: e.clientX, y: e.clientY, col: (e.clientX - at.left) / cell.width, row: (e.clientY - at.top) / cell.height };
+    const pixels = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY : e.deltaY * 33;
+    // One notch of a mouse wheel is 100: about 16 %.
+    flushSync(() => onZoom(zoom * Math.exp(-Math.max(-200, Math.min(200, pixels)) * 0.0015)));
+    anchor.current = null;
+  };
+  useEffect(() => {
+    const el = scroller.current!;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomBy.current(e);
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
 
   useLayoutEffect(() => {
     if (currentRow === undefined || frame.height === 0) return;
@@ -100,11 +135,13 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     const nudge = (v: number) => `${Math.round(v * dpr) / dpr - v}px`;
     el.style.translate = `${nudge(at.left)} ${nudge(at.top)}`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // A position between two pixels would round some lines one way and some the other.
+    const nearestPixel = (v: number) => Math.round(v * dpr) / dpr;
     drawChart(ctx, grid, design, {
-      zoom: stitch, view, symbols, currentRow, floats, stitches, highlight, selection,
+      zoom: stitch, cell, view, symbols, currentRow, floats, stitches, highlight, selection,
       pixelRatio: dpr,
       // Read here: after zooming, the scroll event only comes a frame later.
-      viewport: { x: scroller.current!.scrollLeft, y: scroller.current!.scrollTop, width: shown.width, height: shown.height },
+      viewport: { x: nearestPixel(scroller.current!.scrollLeft), y: nearestPixel(scroller.current!.scrollTop), width: shown.width, height: shown.height },
     });
   });
 
@@ -191,7 +228,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
         aria-label="織圖"
         onScroll={(e) => setScroll({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}
       >
-        <div className="chart-space" style={{ width: total.width, height: total.height }}>
+        <div ref={space} className="chart-space" style={{ width: total.width, height: total.height }}>
           <canvas
             ref={canvas}
             data-testid="chart"

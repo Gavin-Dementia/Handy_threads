@@ -39,6 +39,92 @@ for (const deviceScaleFactor of [1, 1.1, 1.25, 1.5, 2]) {
   });
 }
 
+for (const deviceScaleFactor of [1, 1.25, 1.5]) {
+  test.describe(`display scaled to ${deviceScaleFactor * 100}%`, () => {
+    test.use({ deviceScaleFactor, viewport: { width: 1536, height: 900 } });
+    test('grid lines are evenly spaced while zooming', async ({ page }) => {
+      await createProject(page);
+      let checked = 0;
+      for (let n = 0; n < 6; n++) {
+        const gaps = await page.getByTestId('chart').evaluate((el) => {
+          const c = el as HTMLCanvasElement;
+          const ctx = c.getContext('2d')!;
+          /** Distances between the beginnings of lines, along white knitting near the edge. */
+          const along = (vertical: boolean) => {
+            const length = Math.round((vertical ? c.height : c.width) - 40 * devicePixelRatio);
+            // Try a few places; the one with the fewest dark pixels lies between two lines.
+            let best: number[] = [];
+            let least = Infinity;
+            for (let at = 2; at < 40; at++) {
+              const px = vertical ? ctx.getImageData(at, 0, 1, length).data : ctx.getImageData(0, at, length, 1).data;
+              const line = Array.from({ length }, (_, i) => px[i * 4] < 250);
+              const dark = line.filter(Boolean).length;
+              if (dark < least) [least, best] = [dark, line.flatMap((on, i) => (on && !line[i - 1] ? [i] : []))];
+            }
+            return [...new Set(best.slice(1).map((v, i) => v - best[i]))];
+          };
+          return { rows: along(true), cols: along(false) };
+        });
+        // Far out there are only the lines of every tenth stitch
+        if (Math.max(...gaps.rows) < 40 * deviceScaleFactor) {
+          // The black circle hides lines, which leaves gaps of several whole stitches
+          for (const [name, list] of Object.entries(gaps)) {
+            const stitch = Math.min(...list);
+            expect(list.filter((gap) => gap % stitch !== 0), `${name} ${list}, ${n} times +`).toEqual([]);
+          }
+          checked++;
+        }
+        await zoomIn(page);
+      }
+      expect(checked).toBeGreaterThan(2);
+    });
+  });
+}
+
+test('Ctrl and the wheel zoom the chart around the pointer, not the page', async ({ page }) => {
+  await createProject(page);
+  const box = (await page.getByTestId('chart').boundingBox())!;
+  const [x, y] = [box.x + box.width * 0.3, box.y + box.height * 0.6];
+  /** The stitch under the pointer, in fractions of the whole chart. */
+  const under = () => page.locator('.chart-space').evaluate((el, [px, py]) => {
+    const b = el.getBoundingClientRect();
+    return { u: (px - b.left) / (b.width - 28), v: (py - b.top) / (b.height - 28), width: b.width };
+  }, [x, y]);
+  const prevented = page.evaluate(() => new Promise((r) => addEventListener('wheel', (e) => r(e.defaultPrevented), { once: true })));
+  await page.mouse.move(x, y);
+  const small = (await under()).width;
+  await page.keyboard.down('Control');
+  // A chart narrower than its frame stays centred, so first fill the frame
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -100);
+  expect(await prevented).toBe(true);
+  const frame = await page.getByTestId('chart-scroll').evaluate((el) => el.clientWidth);
+  await expect.poll(async () => (await under()).width).toBeGreaterThan(frame);
+  const settled = async () => {
+    let last = -1;
+    await expect.poll(async () => { const { width } = await under(); const same = width === last; last = width; return same; }).toBe(true);
+    return under();
+  };
+  const before = await settled();
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await under()).width).toBeGreaterThan(before.width * 1.3);
+  const after = await settled();
+  expect(Math.abs(after.u - before.u) * after.width).toBeLessThan(3);
+  expect(Math.abs(after.v - before.v) * after.width).toBeLessThan(3);
+  for (let i = 0; i < 25; i++) await page.mouse.wheel(0, 100);
+  await page.keyboard.up('Control');
+  await expect.poll(async () => (await under()).width).toBeLessThanOrEqual(small + 1);
+  // Without Ctrl the wheel scrolls as usual
+  await zoomIn(page);
+  await zoomIn(page);
+  await zoomIn(page);
+  await page.mouse.move(x, y);
+  const [, top] = await scrolled(page);
+  const { width } = await under();
+  await page.mouse.wheel(0, 60);
+  await expect.poll(async () => (await scrolled(page))[1]).toBeGreaterThan(top);
+  expect((await under()).width).toBe(width);
+});
+
 test('zooming never shows a frame drawn for the old position', async ({ page }) => {
   await createProject(page);
   for (let n = 0; n < 3; n++) {

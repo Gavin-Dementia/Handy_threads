@@ -16,6 +16,8 @@ export type View = 'grid' | 'symbol' | 'actual';
 export interface DrawOptions {
   /** Stitch width in pixels. */
   zoom: number;
+  /** Size of a stitch when it differs from `zoom` and the gauge. */
+  cell?: CellSize;
   view: View;
   symbols: boolean;
   /** Counted from 1 at the bottom. */
@@ -34,6 +36,23 @@ export interface DrawOptions {
 
 export function cellSize(gauge: Gauge, zoom: number): CellSize {
   return { width: zoom, height: (zoom * gauge.stitchesPer10cm) / gauge.rowsPer10cm };
+}
+
+/** Smallest stitch height, in pixels, at which every stitch gets a line. */
+const MIN_THIN_LINES = 4;
+
+/**
+ * Cell size for the screen. With a line around every stitch, cells cover whole screen pixels: otherwise the
+ * lines fall 5, 6, 5, 6 pixels apart, which looks like a second, shifted grid.
+ */
+export function screenCellSize(gauge: Gauge, zoom: number, view: View, pixelRatio: number, room?: { width: number; height: number }): CellSize {
+  const exact = cellSize(gauge, zoom);
+  if (view === 'actual' || exact.height < MIN_THIN_LINES) return exact;
+  const nearest = (v: number) => Math.round(v * pixelRatio) / pixelRatio;
+  const below = (v: number) => Math.floor(v * pixelRatio + 0.001) / pixelRatio;
+  // `room` is what a cell may take up at most while the whole chart has to fit.
+  const side = (v: number, most = Infinity) => (nearest(v) > most ? below(most) : nearest(v));
+  return { width: side(exact.width, room?.width), height: side(exact.height, room?.height) };
 }
 
 export function cellAt(x: number, y: number, grid: Grid, cell: CellSize): { col: number; row: number } | null {
@@ -68,7 +87,7 @@ const labelStep = (cell: number, needed: number) => [10, 20, 50].find((n) => n *
 export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Design, options: DrawOptions): void {
   const { view, symbols, currentRow, floats = [], stitches = [], highlight, selection, zoom, pixelRatio = 1 } = options;
   const { cols, rows, cells } = grid;
-  const { width: w, height: h } = cellSize(design.gauge, zoom);
+  const { width: w, height: h } = options.cell ?? cellSize(design.gauge, zoom);
   const lined = view !== 'actual';
   const margin = lined ? MARGIN : 0;
   const vp = options.viewport ?? { x: 0, y: 0, width: cols * w + margin, height: rows * h + margin };
@@ -182,7 +201,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
         ctx.stroke();
       }
     };
-    if (h >= 4) lines(1, THIN_LINE, thin);
+    if (h >= MIN_THIN_LINES) lines(1, THIN_LINE, thin);
     lines(10, THICK_LINE, thick);
   }
 
