@@ -51,7 +51,8 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `core/gauge.ts` | 針數、行數和 500 × 800 上限 |
 | `core/blank.ts` | 空白織圖改大小、改密度，並檢查會不會切掉內容 |
 | `core/layers.ts` | 畫上顏色、外形、針法和高亮 |
-| `core/cells.ts`、`core/clip.ts` | 直線、方形、圓形；複製、翻轉、貼上 |
+| `core/cells.ts` | 直線、方形、圓形 |
+| `core/area.ts` | 複製、移動、翻轉，顏色、針法和外形共用 |
 | `core/stitches.ts` | 針法清單和美式圖形 |
 | `core/russian.ts`、`core/japanese.ts` | 俄式和日式圖形 |
 | `core/symbolSets.ts` | 依選的系統找出圖形 |
@@ -60,11 +61,23 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `core/yarn.ts` | 用線量和渡線 |
 | `ui/drawChart.ts` | 畫織圖；畫面、PNG 和列印共用 |
 | `ui/ChartCanvas.tsx` | 捲動、縮放和觸控 |
-| `ui/DesignView.tsx` | 設計畫面和工具 |
+| `ui/EditorPage.tsx` | 目前的模式，以及每個模式的顯示方式 |
+| `ui/modes.ts` | 每個模式有哪些工具、處理哪一種內容 |
+| `ui/DesignView.tsx` | 四個設計模式的織圖和工具 |
+| `ui/PicturePanel.tsx`、`ui/YarnPanel.tsx`、`ui/StitchPicker.tsx` | 圖片、上色、針法的設定 |
+| `ui/WholeProject.tsx`、`ui/DisplayMenu.tsx` | 「整件作品」和「顯示」選單 |
 | `ui/NewProject.tsx`、`ui/BlankForm.tsx` | 選擇從圖片或空白織圖開始 |
 | `ui/KnitPage.tsx` | 照著織 |
 | `ui/editorState.ts` | 復原、重做和確認 |
 | `ui/useAutosave.ts` | 自動儲存，並避免兩個分頁互相覆蓋 |
+
+## 複製、移動和翻轉
+
+`area.ts` 只寫一次操作，每種內容提供一個 `Content`：怎麼讀、怎麼寫、怎麼清掉、佔幾格、鏡像後變成什麼。
+
+- 移動是「清掉複製到的東西，再貼到新位置」；翻轉是「清掉，鏡像，再貼回原位」。
+- 只處理完整落在範圍內的東西，所以框到一半的麻花不受影響。
+- 要支援新的內容，在 `CONTENTS` 加一筆，並在 `modes.ts` 指定哪個模式使用。
 
 ## 換成離線版本
 
