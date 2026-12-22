@@ -1,0 +1,149 @@
+import { expect, test, type Page } from '@playwright/test';
+import { chartBox, createProject, goTo, openDisplay, showAs, useTool } from './helpers';
+
+const tools = (page: Page) => page.getByRole('group', { name: '工具' }).getByRole('button').allTextContents();
+const actions = (page: Page) => page.getByRole('group', { name: '選取的範圍' });
+async function createBlank(page: Page) {
+  await page.goto('/#new');
+  await page.getByRole('button', { name: '空白織圖' }).click();
+  await page.getByLabel('針數', { exact: true }).fill('20');
+  await page.getByLabel('行數', { exact: true }).fill('20');
+  await page.getByRole('button', { name: '開始畫' }).click();
+  await expect(page.getByTestId('chart')).toBeVisible();
+}
+/** Pixel at the middle of a stitch of the 20 x 20 chart. */
+async function at(page: Page, col: number, row: number) {
+  const box = await chartBox(page);
+  const [w, h] = [(box.width - 28) / 20, (box.height - 28) / 20];
+  return [box.x + (col + 0.5) * w, box.y + (row + 0.5) * h] as const;
+}
+const click = async (page: Page, col: number, row: number) => page.mouse.click(...await at(page, col, row));
+async function drag(page: Page, from: [number, number], to: [number, number]) {
+  await page.mouse.move(...await at(page, ...from));
+  await page.mouse.down();
+  await page.mouse.move(...await at(page, ...to), { steps: 4 });
+  await page.mouse.up();
+}
+const cable = (page: Page) => page.getByRole('button', { name: /^2\/2 右上交叉針（2\/2 LC）/ }).click();
+/** What the knitting view says about a row is what the project really contains. */
+const readRow = async (page: Page, row: number) => {
+  await goTo(page, '照著織');
+  await page.getByLabel('跳到第幾行').fill(String(row));
+  await page.getByLabel('跳到第幾行').press('Enter');
+  return (await page.getByTestId('runs').textContent())!.replace(/\s/g, '');
+};
+
+test('every mode offers only its own tools', async ({ page }) => {
+  await createProject(page);
+  expect(await tools(page)).toEqual(['移動畫面']);
+  await goTo(page, '上色');
+  expect(await tools(page)).toEqual(['移動畫面', '畫筆', '直線', '方形', '圓形', '填滿', '選取', '取色', '高亮']);
+  await expect(page.getByRole('button', { name: '用 線 A 作畫' })).toBeVisible();
+  await goTo(page, '針法');
+  expect(await tools(page)).toEqual(['移動畫面', '畫筆', '直線', '方形', '圓形', '填滿', '選取', '高亮']);
+  await expect(page.getByRole('region', { name: '針法符號表' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '用 線 A 作畫' })).toHaveCount(0);
+  await goTo(page, '外形');
+  expect(await tools(page)).toEqual(['移動畫面', '畫筆', '直線', '方形', '圓形', '填滿', '選取']);
+  await expect(page.getByRole('button', { name: '去掉針' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: '針法符號表' })).toHaveCount(0);
+});
+
+test('a blank chart has no picture mode', async ({ page }) => {
+  await createBlank(page);
+  await expect(page.getByRole('group', { name: '模式' }).getByRole('button')).toHaveText(['上色', '針法', '外形', '照著織']);
+  await expect(page.getByRole('button', { name: '上色', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('cables are copied and mirrored in the stitch mode, colours stay', async ({ page }) => {
+  await createBlank(page);
+  await goTo(page, '針法');
+  await cable(page);
+  await click(page, 2, 19);
+  await useTool(page, '選取');
+  await drag(page, [1, 19], [7, 19]);
+  await expect(actions(page).getByRole('button', { name: '上下翻轉' })).toHaveCount(0);
+  await actions(page).getByRole('button', { name: '複製' }).click();
+  await click(page, 13, 18);
+  await page.getByRole('button', { name: '結束貼上' }).click();
+  await drag(page, [1, 19], [7, 19]);
+  await actions(page).getByRole('button', { name: '左右翻轉' }).click();
+  await expect(page.getByText('用到的針法：2/2 右上交叉針、2/2 左上交叉針')).toBeVisible();
+  expect(await readRow(page, 1)).toContain('2/2左上交叉針');
+  expect(await readRow(page, 2)).toContain('2/2右上交叉針');
+});
+
+test('moving colours leaves the cable on them where it is', async ({ page }) => {
+  await createBlank(page);
+  await goTo(page, '針法');
+  await cable(page);
+  await click(page, 2, 19);
+  await goTo(page, '上色');
+  await useTool(page, '選取');
+  await drag(page, [1, 19], [8, 19]);
+  await actions(page).getByRole('button', { name: '移動選取' }).click();
+  await click(page, 10, 10);
+  expect(await readRow(page, 1)).toContain('2/2右上交叉針');
+  expect(await readRow(page, 10)).not.toContain('交叉針');
+});
+
+test('changing the mode drops a selection and a pending paste', async ({ page }) => {
+  await createBlank(page);
+  await useTool(page, '選取');
+  await drag(page, [1, 1], [5, 5]);
+  await expect(actions(page)).toBeVisible();
+  await goTo(page, '針法');
+  await expect(actions(page)).toHaveCount(0);
+  // The tool exists in both, so it is still in hand
+  await expect(page.getByRole('button', { name: '選取', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await goTo(page, '上色');
+  await drag(page, [1, 1], [5, 5]);
+  await actions(page).getByRole('button', { name: '複製' }).click();
+  await goTo(page, '外形');
+  await expect(page.getByRole('button', { name: '結束貼上' })).toHaveCount(0);
+  await goTo(page, '上色');
+  await useTool(page, '取色');
+  await goTo(page, '針法');
+  await expect(page.getByRole('button', { name: '移動畫面' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('every mode remembers how it was shown', async ({ page }) => {
+  await createBlank(page);
+  const shown = page.getByRole('button', { name: /^顯示：/ });
+  await showAs(page, '成品預覽');
+  await goTo(page, '針法');
+  await expect(shown).toHaveText(/符號/);
+  await goTo(page, '照著織');
+  await goTo(page, '上色');
+  await expect(shown).toHaveText(/成品預覽/);
+});
+
+test('the display menu closes with Escape or a click elsewhere', async ({ page }) => {
+  await createBlank(page);
+  const menu = page.getByRole('group', { name: '顯示設定' });
+  await openDisplay(page);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await openDisplay(page);
+  await click(page, 3, 15);
+  await expect(menu).toHaveCount(0);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('all modes and the display menu fit', async ({ page }) => {
+    const fits = async (what: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth), what).toBeLessThanOrEqual(390);
+    await createProject(page);
+    for (const mode of ['圖片', '上色', '針法', '外形']) {
+      await goTo(page, mode);
+      await fits(mode);
+      const menu = await openDisplay(page);
+      await fits(`${mode} menu`);
+      const box = (await menu.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      await page.keyboard.press('Escape');
+    }
+  });
+});

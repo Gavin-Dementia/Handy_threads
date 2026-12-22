@@ -43,3 +43,23 @@ export async function chartBox(page: Page) {
   await page.locator('.stage').evaluate((el) => el.scrollTo(0, 0));
   return (await page.getByTestId('chart').boundingBox())!;
 }
+
+/** Switches between 圖片, 上色, 針法, 外形 and 照著織. */
+export const goTo = (page: Page, mode: string) =>
+  page.getByRole('group', { name: '模式' }).getByRole('button', { name: mode, exact: true }).click();
+export const useTool = (page: Page, name: string) =>
+  page.getByRole('group', { name: '工具' }).getByRole('button', { name, exact: true }).click();
+export const openDisplay = async (page: Page) => {
+  const button = page.getByRole('button', { name: /^顯示：/ });
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  return page.getByRole('group', { name: '顯示設定' });
+};
+export const showAs = async (page: Page, name: string) => {
+  await (await openDisplay(page)).getByRole('button', { name, exact: true }).click();
+  await page.keyboard.press('Escape');
+};
+/** Unfolds what belongs to the whole project: name, gauge, sizes, export. */
+export const openProject = async (page: Page) => {
+  const details = page.locator('details.whole');
+  if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) await details.locator('> summary').click();
+};

@@ -1,40 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { constrain, ellipseCells, lineCells, rectCells } from '../core/cells';
+import { canFlip, copyArea, eraseClip, flipClip, pasteClip, type Clip, type Direction, type Layer } from '../core/area';
 import { buildChart, composeChart, floodCells, type CellPosition } from '../core/chart';
-import { copyArea, eraseArea, flipClip, pasteClip } from '../core/clip';
 import { NO_STITCH } from '../core/grid';
 import { applyInk, clearHighlight, clearShape, copyShapeToAll, toggleHighlight, type Ink } from '../core/layers';
 import { stitchById } from '../core/stitches';
-import type { Design, Grid, RgbaImage } from '../core/types';
+import type { Design, RgbaImage } from '../core/types';
 import { fitMotif } from '../core/validate';
 import { estimateYarn, findLongFloats } from '../core/yarn';
 import type { Platform } from '../platform/types';
 import { ChartCanvas, type Brush } from './ChartCanvas';
+import { DisplayMenu } from './DisplayMenu';
 import { downloadBlob, safeFilename } from './download';
 import type { View } from './drawChart';
 import type { EditorAction, EditorState } from './editorState';
 import { chartToPng } from './exportChart';
-import { TextField, toHex } from './fields';
+import { toHex } from './fields';
 import { ImageImport } from './ImageImport';
-import { OtherProjects } from './OtherProjects';
+import { LAYERS, TOOLS, type Mode, type Tool } from './modes';
+import { PicturePanel } from './PicturePanel';
 import { PrintView } from './PrintView';
-import { SettingsPanel } from './SettingsPanel';
 import { StitchIcon, StitchPicker } from './StitchPicker';
 import { SymbolPanel } from './SymbolPanel';
 import { SymbolStyleBar } from './SymbolStyleBar';
 import { useChart } from './useChart';
+import { WholeProject } from './WholeProject';
 import { YarnPanel } from './YarnPanel';
 
-const TOOLS = [
-  ['move', '移動畫面'], ['pen', '畫筆'], ['line', '直線'], ['rect', '方形'],
-  ['ellipse', '圓形'], ['fill', '填色'], ['select', '選取'], ['pick', '取色'], ['glow', '高亮'],
-] as const;
-type Tool = (typeof TOOLS)[number][0];
-/** Like Ink, but yarns are remembered by id so that deleting another yarn changes nothing. */
-type Choice = Exclude<Ink, { kind: 'yarn' }> | { kind: 'yarn'; id: string };
 type Area = [CellPosition, CellPosition];
-/** A copied area following the pointer. `from` is set when moving instead of copying. */
-interface Floating { clip: Grid; from?: Area }
+/** A copied area following the pointer. `from` is set when moving instead of copying: its top left corner. */
+interface Floating { clip: Clip; from?: CellPosition }
+const cornerOf = ([a, b]: Area): CellPosition => ({ col: Math.min(a.col, b.col), row: Math.min(a.row, b.row) });
 
 interface Props {
   state: EditorState;
@@ -43,48 +39,63 @@ interface Props {
   platform: Platform;
   sizeId: string;
   onSize(id: string): void;
+  mode: Mode;
+  view: View;
+  onView(view: View): void;
 }
 
 const hasEdits = (design: Design, key: string) => Object.keys(design.edits[key]?.rows ?? {}).length > 0;
 
-export function DesignView({ state, dispatch, image, platform, sizeId, onSize }: Props) {
+export function DesignView({ state, dispatch, image, platform, sizeId, onSize, mode, view, onView }: Props) {
   const { project, past, future, pending, refused } = state;
   const { design } = project;
   const chart = useChart(design, image, sizeId);
   const { grid, layout, motif } = chart;
   const size = design.sizes.find((s) => s.id === sizeId)!;
 
-  const [view, setView] = useState<View>('grid');
   const [symbols, setSymbols] = useState(false);
   const [showFloats, setShowFloats] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const [tool, setTool] = useState<Tool>('move');
-  const [choice, setChoice] = useState<Choice>({ kind: 'yarn', id: design.yarns[0].id });
+  const [chosenTool, setTool] = useState<Tool>('move');
+  const tool = TOOLS[mode].some(([id]) => id === chosenTool) ? chosenTool : 'move';
+  const layer = LAYERS[mode];
+  /** By id, so that deleting another yarn changes nothing. */
+  const [yarnId, setYarnId] = useState(design.yarns[0].id);
+  /** null clears symbols. */
+  const [stitchId, setStitchId] = useState<string | null>('purl');
+  const [cutting, setCutting] = useState(true);
   const [mirror, setMirror] = useState(false);
   const [hollow, setHollow] = useState(false);
   const [square, setSquare] = useState(false);
-  const [picking, setPicking] = useState(false);
   const [path, setPath] = useState<CellPosition[]>([]);
+  /** The same, because the pointer can lift before the last move has been rendered. */
+  const points = useRef<CellPosition[]>([]);
   const [area, setArea] = useState<Area | null>(null);
   const [floating, setFloating] = useState<Floating | null>(null);
   const [printing, setPrinting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const [replacing, setReplacing] = useState(false);
 
-  const yarnIndex = choice.kind === 'yarn' ? Math.max(0, design.yarns.findIndex((y) => y.id === choice.id)) : -1;
-  const ink: Ink = choice.kind === 'yarn' ? { kind: 'yarn', index: yarnIndex } : choice;
+  const yarnIndex = Math.max(0, design.yarns.findIndex((y) => y.id === yarnId));
+  const inks: Record<Layer, Ink> = {
+    color: { kind: 'yarn', index: yarnIndex },
+    stitch: stitchId === null ? { kind: 'clearStitch' } : { kind: 'stitch', id: stitchId },
+    shape: { kind: cutting ? 'none' : 'restore' },
+  };
+  const ink = inks[layer ?? 'color'];
   const apply = (next: Design) => dispatch({ type: 'applyDesign', design: next });
   const changeZoom = (z: number) => setZoom(Math.min(20, Math.max(1, z)));
   // Pictures are processed for a while; changes made meanwhile must not be lost.
   const latest = useRef(design);
   latest.current = design;
 
-  function choose(next: Choice) {
-    setChoice(next);
+  /** After choosing what to draw, the next touch should draw it. */
+  function startDrawing() {
     if (tool === 'move' || tool === 'select' || tool === 'glow') chooseTool('pen');
-    // Symbols read best on pale colours, colours are judged best at full strength.
-    if (next.kind === 'stitch' && view === 'grid') setView('symbol');
-    if (next.kind === 'yarn' && view === 'symbol') setView('grid');
+  }
+  function chooseStitch(id: string | null) {
+    setStitchId(id);
+    startDrawing();
   }
   function chooseTool(next: Tool) {
     setTool(next);
@@ -97,6 +108,15 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
     setArea(null);
     setFloating(null);
   }, [grid.cols, grid.rows]);
+  // What was selected or copied belongs to the mode it was made in.
+  useEffect(() => {
+    setArea(null);
+    setFloating(null);
+    setTool(tool);
+    points.current = [];
+    setPath([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   /** The design as it would be if the pointer were lifted now. */
   function drawn(points: CellPosition[]): Design {
@@ -106,7 +126,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
     if (floating) {
       const { clip } = floating;
       const at = { col: last.col - Math.floor(clip.cols / 2), row: last.row - Math.floor(clip.rows / 2) };
-      const base = floating.from ? eraseArea(design, sizeId, ...floating.from) : design;
+      const base = floating.from ? eraseClip(design, sizeId, clip, floating.from) : design;
       return pasteClip(base, sizeId, clip, at);
     }
     const to = square && (tool === 'rect' || tool === 'ellipse') ? constrain(from, last, design.gauge) : last;
@@ -123,8 +143,6 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
   const shown = path.length > 0 ? composeChart(drawn(path), motif, sizeId) : chart;
   const floats = useMemo(() => findLongFloats(grid, design), [grid, design]);
 
-  // A ref, because the pointer can lift before the last move has been rendered.
-  const points = useRef<CellPosition[]>([]);
   const track = (next: CellPosition[]) => {
     points.current = next;
     setPath(next);
@@ -143,7 +161,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
     } else if (tool === 'glow') {
       if (under !== NO_STITCH) apply(toggleHighlight(design, sizeId, floodCells(grid, at.col, at.row)));
     } else if (tool === 'pick') {
-      setChoice(under === NO_STITCH ? { kind: 'none' } : { kind: 'yarn', id: design.yarns[under].id });
+      if (under !== NO_STITCH) setYarnId(design.yarns[under].id);
     } else if (tool === 'fill') {
       const pointless = ink.kind === 'yarn' && (under === ink.index || under === NO_STITCH);
       if (!pointless) apply(applyInk(design, sizeId, floodCells(grid, at.col, at.row), ink, { mirror, whole: true }));
@@ -163,13 +181,13 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
     cancel: () => track([]),
   };
 
-  function flip(direction: 'horizontal' | 'vertical') {
-    const [a, b] = area!;
-    const corner = { col: Math.min(a.col, b.col), row: Math.min(a.row, b.row) };
-    apply(pasteClip(design, sizeId, flipClip(copyArea(grid, a, b), direction), corner));
+  function flip(direction: Direction) {
+    const corner = cornerOf(area!);
+    const clip = copyArea(layer!, chart, ...area!);
+    apply(pasteClip(eraseClip(design, sizeId, clip, corner), sizeId, flipClip(clip, direction), corner));
   }
   function lift(move: boolean) {
-    setFloating({ clip: copyArea(grid, ...area!), from: move ? area! : undefined });
+    setFloating({ clip: copyArea(layer!, chart, ...area!), from: move ? cornerOf(area!) : undefined });
     setArea(null);
   }
 
@@ -204,7 +222,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
   }
 
   const usedStitches = [...new Set(chart.stitches.map((s) => s.id))].map((id) => stitchById(id)!);
-  const chosenStitch = choice.kind === 'stitch' ? stitchById(choice.id)! : null;
+  const chosenStitch = stitchId === null ? null : stitchById(stitchId)!;
   const shaped = Object.keys(design.shapes[sizeId]?.marks ?? {}).length > 0;
   const hiddenMode = design.mode === 'scale'
     ? hasEdits(design, 'shared') && 'B'
@@ -212,11 +230,6 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
 
   return (
     <div className="design">
-      <aside className="works">
-        <TextField label="作品名稱" value={project.name} onCommit={(name) => dispatch({ type: 'rename', name })} />
-        <OtherProjects platform={platform} currentId={project.id} />
-      </aside>
-
       <main className="stage">
         {pending && (
           <section className="panel ask" role="alertdialog" aria-label={pending.reason === 'cut' ? '會切掉畫過的部分' : '手動修改會失效'}>
@@ -252,15 +265,16 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
               </button>
             ))}
           </div>
-          <div className="segmented" role="group" aria-label="顯示方式">
-            <button aria-pressed={view === 'grid'} onClick={() => setView('grid')}>格子</button>
-            <button aria-pressed={view === 'symbol'} onClick={() => setView('symbol')}>符號</button>
-            <button aria-pressed={view === 'actual'} onClick={() => setView('actual')}>成品預覽</button>
+          <div className="labelled">
+            <button disabled={past.length === 0} onClick={() => dispatch({ type: 'undo' })}>復原</button>
+            <button disabled={future.length === 0} onClick={() => dispatch({ type: 'redo' })}>重做</button>
           </div>
-          <label className="check"><input type="checkbox" disabled={view === 'actual'} checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
-          {floats.length > 0 && (
-            <label className="check"><input type="checkbox" checked={showFloats} onChange={(e) => setShowFloats(e.target.checked)} />標出渡線</label>
-          )}
+          <DisplayMenu view={view} onView={onView} outline={design.outline} onOutline={(outline) => apply({ ...design, outline })}>
+            <label className="check"><input type="checkbox" disabled={view === 'actual'} checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
+            {floats.length > 0 && (
+              <label className="check"><input type="checkbox" checked={showFloats} onChange={(e) => setShowFloats(e.target.checked)} />標出渡線</label>
+            )}
+          </DisplayMenu>
           <div className="zoom">
             <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
             <button onClick={() => setZoom(1)}>符合畫面</button>
@@ -268,22 +282,30 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
           </div>
         </div>
 
-        <ChartCanvas
-          grid={shown.grid} stitches={shown.stitches} highlight={shown.highlight} design={design} view={view} symbols={symbols} zoom={zoom} onZoom={changeZoom}
-          floats={showFloats && path.length === 0 ? floats : undefined} brush={brush}
-          selection={tool === 'select' && !floating ? (path.length > 0 ? [path[0], path.at(-1)!] : area ?? undefined) : undefined}
-        />
+        <div className="workspace">
+          <div className="segmented tools" role="group" aria-label="工具">
+            {TOOLS[mode].map(([id, label]) => (
+              <button key={id} aria-pressed={tool === id} onClick={() => chooseTool(id)}>{label}</button>
+            ))}
+          </div>
+          <div>
+            <ChartCanvas
+              grid={shown.grid} stitches={shown.stitches} highlight={shown.highlight} design={design} view={view} symbols={symbols} zoom={zoom} onZoom={changeZoom}
+              floats={showFloats && path.length === 0 ? floats : undefined} brush={brush}
+              selection={tool === 'select' && !floating ? (path.length > 0 ? [path[0], path.at(-1)!] : area ?? undefined) : undefined}
+            />
+          </div>
+        </div>
 
-        {design.outline === 'picked' && !chart.highlight && (
-          <p className="hint">還沒有選要描邊的部分。用「高亮」點一個色塊，或用「選取」框一塊再按「高亮這塊」。</p>
-        )}
-        {area && (
+        {area && layer && (
           <div className="toolbar" role="group" aria-label="選取的範圍">
-            <button onClick={() => flip('horizontal')}>左右翻轉</button>
-            <button onClick={() => flip('vertical')}>上下翻轉</button>
-            <button onClick={() => { apply(toggleHighlight(design, sizeId, rectCells(...area, true))); setArea(null); }}>高亮這塊</button>
             <button onClick={() => lift(false)}>複製</button>
             <button onClick={() => lift(true)}>移動選取</button>
+            <button onClick={() => flip('horizontal')}>左右翻轉</button>
+            {canFlip(layer, 'vertical') && <button onClick={() => flip('vertical')}>上下翻轉</button>}
+            {layer !== 'shape' && (
+              <button onClick={() => { apply(toggleHighlight(design, sizeId, rectCells(...area, true))); setArea(null); }}>高亮這塊</button>
+            )}
             <button onClick={() => setArea(null)}>取消選取</button>
           </div>
         )}
@@ -293,66 +315,38 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
             <button onClick={() => setFloating(null)}>{floating.from ? '取消移動' : '結束貼上'}</button>
           </div>
         )}
-
-        <div className="segmented tools" role="group" aria-label="工具">
-          {TOOLS.map(([id, label]) => (
-            <button key={id} aria-pressed={tool === id} onClick={() => chooseTool(id)}>{label}</button>
-          ))}
-        </div>
-        <div className="toolbar swatches" role="group" aria-label="要畫的東西">
-          {design.yarns.map((y, i) => (
-            <button
-              key={y.id} className="swatch" aria-label={`用 ${y.name} 作畫`} title={y.name} aria-pressed={i === yarnIndex}
-              style={{ background: toHex(y.color) }} onClick={() => choose({ kind: 'yarn', id: y.id })}
-            />
-          ))}
-          <button aria-pressed={choice.kind === 'none'} onClick={() => choose({ kind: 'none' })}>沒有針</button>
-          <button aria-pressed={choice.kind === 'restore'} onClick={() => choose({ kind: 'restore' })}>恢復針</button>
-          <button
-            aria-pressed={choice.kind === 'stitch' || choice.kind === 'clearStitch'} aria-expanded={picking}
-            onClick={() => setPicking(!picking)}
-          >
-            針法符號{chosenStitch && <>：<StitchIcon stitch={chosenStitch} set={design.symbolSet} /></>}{choice.kind === 'clearStitch' && '：清除'} {picking ? '▲' : '▼'}
-          </button>
-        </div>
-        {picking && (
-          <StitchPicker
-            set={design.symbolSet} blank={design.blank} onSet={(symbolSet) => apply({ ...design, symbolSet })}
-            selected={choice.kind === 'stitch' ? choice.id : choice.kind === 'clearStitch' ? null : ''}
-            onPick={(id) => { choose({ kind: 'stitch', id }); setPicking(false); }}
-            onClear={() => { choose({ kind: 'clearStitch' }); setPicking(false); }}
-          />
-        )}
-        <div className="toolbar">
-          <label className="check"><input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />左右對稱</label>
-          {(tool === 'rect' || tool === 'ellipse') && (
-            <>
-              <label className="check"><input type="checkbox" checked={hollow} onChange={(e) => setHollow(e.target.checked)} />空心</label>
-              <label className="check"><input type="checkbox" checked={square} onChange={(e) => setSquare(e.target.checked)} />等比例</label>
-            </>
-          )}
-          <button disabled={past.length === 0} onClick={() => dispatch({ type: 'undo' })}>復原</button>
-          <button disabled={future.length === 0} onClick={() => dispatch({ type: 'redo' })}>重做</button>
-          {project.previousDesign && <button onClick={() => dispatch({ type: 'restorePrevious' })}>還原上一版</button>}
-          {shaped && design.sizes.length > 1 && <button onClick={() => apply(copyShapeToAll(design, sizeId))}>外形套用到其他尺寸</button>}
-          {shaped && <button onClick={() => apply(clearShape(design, sizeId))}>清除外形</button>}
-          <button onClick={() => void exportPng()}>匯出 PNG</button>
-          <button onClick={() => { setExportFailed(false); setPrinting(true); }} disabled={printing}>列印</button>
-        </div>
-
-        <div className="toolbar">
-          <div className="labelled">
-            <span id="outline-label">描邊</span>
-            <div className="segmented" role="group" aria-labelledby="outline-label">
-              {([['off', '關'], ['similar', '相近顏色'], ['picked', '選的部分']] as const).map(([id, label]) => (
-                <button key={id} aria-pressed={design.outline === id} onClick={() => apply({ ...design, outline: id })}>{label}</button>
-              ))}
-            </div>
+        {layer && !area && !floating && (
+          <div className="toolbar" role="group" aria-label="要畫的東西">
+            {mode === 'color' && design.yarns.map((y, i) => (
+              <button
+                key={y.id} className="swatch" aria-label={`用 ${y.name} 作畫`} title={y.name} aria-pressed={i === yarnIndex}
+                style={{ background: toHex(y.color) }} onClick={() => { setYarnId(y.id); startDrawing(); }}
+              />
+            ))}
+            {mode === 'stitch' && (
+              <span className="labelled">
+                正在畫：{chosenStitch ? <><StitchIcon stitch={chosenStitch} set={design.symbolSet} />{chosenStitch.name}</> : '清除符號'}
+              </span>
+            )}
+            {mode === 'shape' && (
+              <>
+                <button aria-pressed={cutting} onClick={() => { setCutting(true); startDrawing(); }}>去掉針</button>
+                <button aria-pressed={!cutting} onClick={() => { setCutting(false); startDrawing(); }}>恢復針</button>
+              </>
+            )}
+            <label className="check"><input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />左右對稱</label>
+            {(tool === 'rect' || tool === 'ellipse') && (
+              <>
+                <label className="check"><input type="checkbox" checked={hollow} onChange={(e) => setHollow(e.target.checked)} />空心</label>
+                <label className="check"><input type="checkbox" checked={square} onChange={(e) => setSquare(e.target.checked)} />等比例</label>
+              </>
+            )}
           </div>
-          {chart.highlight && <button onClick={() => apply(clearHighlight(design, sizeId))}>清除高亮</button>}
-        </div>
-
-        {view === 'symbol' && <SymbolStyleBar design={design} onChange={apply} />}
+        )}
+        {design.outline === 'picked' && !chart.highlight && (
+          <p className="hint">還沒有選要描邊的部分。在「上色」或「針法」用「高亮」點一個色塊，或用「選取」框一塊再按「高亮這塊」。</p>
+        )}
+        {chart.highlight && <div className="toolbar"><button onClick={() => apply(clearHighlight(design, sizeId))}>清除高亮</button></div>}
 
         {exportFailed && <p role="alert" className="error">無法產生圖片，裝置的記憶體可能不足。</p>}
         {printing && (
@@ -361,20 +355,49 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
             onDone={(failure) => { setPrinting(false); setExportFailed(failure); }}
           />
         )}
-        <p><span>織片 {layout.cols} 針 × {layout.rows} 行</span>{design.source === 'image' && <>　<span>圖案 {layout.motifCols} 針 × {layout.motifRows} 行</span></>}</p>
+        <p><span>織片 {layout.cols} 針 × {layout.rows} 行</span>{mode === 'picture' && <>　<span>圖案 {layout.motifCols} 針 × {layout.motifRows} 行</span></>}</p>
         {usedStitches.length > 0 && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
-        {hiddenMode && <p className="hint">{`${hiddenMode} 模式的手動修改還留著，切回 ${hiddenMode} 就會出現。`}</p>}
-        {layout.overflow && <p className="warning">圖案超出織片，超出的部分不會織到。請縮小圖案或調整位置。</p>}
-        {layout.oddMargin && <p className="warning">左右留白相差 1 針，多的一針在右邊。織片寬度加或減 1 針就能對稱。</p>}
-        {floats.length > 0 && (
-          <p className="warning">有 {floats.length.toLocaleString('zh-TW')} 處渡線超過 {design.maxFloatCm} cm。勾選「標出渡線」可看位置；可以改用嵌花，或在中間補幾針。</p>
+        {hiddenMode && (mode === 'picture' || mode === 'color') && <p className="hint">{`${hiddenMode} 模式的手動修改還留著，切回 ${hiddenMode} 就會出現。`}</p>}
+        {mode === 'picture' && layout.overflow && <p className="warning">圖案超出織片，超出的部分不會織到。請縮小圖案或調整位置。</p>}
+        {mode === 'picture' && layout.oddMargin && <p className="warning">左右留白相差 1 針，多的一針在右邊。織片寬度加或減 1 針就能對稱。</p>}
+        {mode === 'color' && floats.length > 0 && (
+          <p className="warning">有 {floats.length.toLocaleString('zh-TW')} 處渡線超過 {design.maxFloatCm} cm。在「顯示」勾選「標出渡線」可看位置；可以改用嵌花，或在中間補幾針。</p>
         )}
       </main>
 
       <aside className="settings">
-        <SettingsPanel design={design} onChange={apply} onReplaceImage={() => setReplacing(true)} />
-        <SymbolPanel design={design} used={usedStitches} onChange={apply} onPick={(id) => choose({ kind: 'stitch', id })} />
-        <YarnPanel design={design} image={image} grid={grid} sizeName={size.name} otherShortages={otherShortages} onChange={apply} />
+        <div className="mode-settings">
+          {mode === 'picture' && <PicturePanel design={design} image={image} onChange={apply} onReplaceImage={() => setReplacing(true)} />}
+          {mode === 'color' && <YarnPanel design={design} grid={grid} sizeName={size.name} otherShortages={otherShortages} onChange={apply} />}
+          {mode === 'stitch' && (
+            <>
+              <StitchPicker
+                set={design.symbolSet} blank={design.blank} onSet={(symbolSet) => apply({ ...design, symbolSet })}
+                selected={stitchId} onPick={chooseStitch} onClear={() => chooseStitch(null)}
+              />
+              <SymbolPanel design={design} used={usedStitches} onChange={apply} onPick={chooseStitch} />
+              <SymbolStyleBar design={design} onChange={apply} />
+            </>
+          )}
+          {mode === 'shape' && (
+            <section className="panel" aria-label="外形設定">
+              <h2>外形</h2>
+              <p className="hint">用「去掉針」畫出領口、袖襱或斜邊。針數、用線量和每行說明會跟著變。外形屬於目前的尺寸 {size.name}。</p>
+              <div className="actions">
+                {design.sizes.length > 1 && <button disabled={!shaped} onClick={() => apply(copyShapeToAll(design, sizeId))}>外形套用到其他尺寸</button>}
+                <button disabled={!shaped} onClick={() => apply(clearShape(design, sizeId))}>清除外形</button>
+              </div>
+            </section>
+          )}
+        </div>
+        <WholeProject
+          id={project.id} name={project.name} design={design} cols={layout.cols} rows={layout.rows} platform={platform}
+          onRename={(name) => dispatch({ type: 'rename', name })} onChange={apply}
+        >
+          <button onClick={() => void exportPng()}>匯出 PNG</button>
+          <button onClick={() => { setExportFailed(false); setPrinting(true); }} disabled={printing}>列印</button>
+          {project.previousDesign && <button onClick={() => dispatch({ type: 'restorePrevious' })}>還原上一版</button>}
+        </WholeProject>
       </aside>
     </div>
   );

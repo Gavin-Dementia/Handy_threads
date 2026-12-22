@@ -14,7 +14,8 @@ export function SymbolStyleBar({ design, onChange }: { design: Design; onChange(
   const papers = paper ? [paper] : design.yarns.map((y) => mix(y.color, WHITE, PALE));
   const faint = ink !== null && papers.some((p) => contrast(ink, p) < 3);
   return (
-    <div role="group" aria-label="符號頁配色">
+    <section className="panel" aria-label="符號畫面的顏色">
+      <h2>符號畫面的顏色</h2>
       <div className="toolbar">
         <div className="labelled">
           <span>底色</span>
@@ -33,6 +34,6 @@ export function SymbolStyleBar({ design, onChange }: { design: Design; onChange(
         </div>
       </div>
       {faint && <p className="warning">符號顏色和底色太接近，有些符號會看不清楚。</p>}
-    </div>
+    </section>
   );
 }

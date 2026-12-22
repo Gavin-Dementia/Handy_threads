@@ -6,6 +6,7 @@ import { downloadProject } from './download';
 import { editorReducer, initialState } from './editorState';
 import { KnitPage } from './KnitPage';
 import { useAutosave } from './useAutosave';
+import { DEFAULT_VIEWS, modesFor, type Mode } from './modes';
 import { useImage } from './useChart';
 
 const STATUS = { saved: '已儲存', saving: '儲存中…', failed: '儲存失敗', conflict: '沒有儲存' };
@@ -25,12 +26,15 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   const { image: picture, failed } = useImage(blank ? null : project.design.imageDataUrl);
   const image = blank ? NO_PICTURE : picture;
   const [chosenSize, setSizeId] = useState(project.design.sizes[0].id);
-  const [page, setPage] = useState<'design' | 'knit'>(() => (matchMedia('(max-width: 759px)').matches && !isUntouched(initial) ? 'knit' : 'design'));
+  const modes = modesFor(project.design);
+  const [page, setPage] = useState<Mode | 'knit'>(() => (matchMedia('(max-width: 759px)').matches && !isUntouched(initial) ? 'knit' : modes[0][0]));
+  // Kept here, so that a look at the knitting view does not reset them.
+  const [views, setViews] = useState(DEFAULT_VIEWS);
   // The chosen size may have been deleted or undone away.
   const sizeId = project.design.sizes.some((s) => s.id === chosenSize) ? chosenSize : project.design.sizes[0].id;
 
   return (
-    <div className={`editor on-${page}`}>
+    <div className={`editor on-${page === 'knit' ? 'knit' : 'design'}`}>
       <header className="top">
         <a href="#">← 作品</a>
         <h1>{project.name}</h1>
@@ -39,8 +43,8 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
           {status === 'failed' ? '立即匯出作品檔' : '匯出作品檔'}
         </button>
       </header>
-      <div className="segmented pages" role="group" aria-label="頁面">
-        <button aria-pressed={page === 'design'} onClick={() => setPage('design')}>設計</button>
+      <div className="segmented pages" role="group" aria-label="模式">
+        {modes.map(([id, label]) => <button key={id} aria-pressed={page === id} onClick={() => setPage(id)}>{label}</button>)}
         <button aria-pressed={page === 'knit'} onClick={() => setPage('knit')}>照著織</button>
       </div>
       {status === 'failed' && (
@@ -53,9 +57,11 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
         </div>
       )}
       {failed && <p role="alert" className="error banner">這件作品的圖片無法讀取。</p>}
-      {image && page === 'knit' ? (
+      {!image ? (
+        !failed && <p className="banner">載入圖片中…</p>
+      ) : page === 'knit' ? (
         <KnitPage project={project} dispatch={dispatch} image={image} sizeId={sizeId} onSize={setSizeId} />
-      ) : image ? (
+      ) : (
         <DesignView
           state={state}
           dispatch={dispatch}
@@ -63,9 +69,10 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
           platform={platform}
           sizeId={sizeId}
           onSize={setSizeId}
+          mode={page}
+          view={views[page]}
+          onView={(view) => setViews({ ...views, [page]: view })}
         />
-      ) : (
-        !failed && <p className="banner">載入圖片中…</p>
       )}
     </div>
   );

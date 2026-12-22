@@ -6,6 +6,7 @@ import { resizeBlank, setBlankGauge } from '../core/blank';
 import { buildChart, setCells } from '../core/chart';
 import { makeBlankDesign, makeDesign, makeYarn } from '../core/testing';
 import type { Design } from '../core/types';
+import { PicturePanel } from './PicturePanel';
 import { SettingsPanel } from './SettingsPanel';
 import { YarnPanel } from './YarnPanel';
 
@@ -14,12 +15,17 @@ const image = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255,
 
 function settings(design: Design = makeDesign()) {
   const onChange = vi.fn<(d: Design) => void>();
-  render(<SettingsPanel design={design} onChange={onChange} onReplaceImage={vi.fn()} />);
+  render(<SettingsPanel design={design} onChange={onChange} />);
   return onChange;
 }
 function yarns(design: Design = makeDesign()) {
   const onChange = vi.fn<(d: Design) => void>();
-  render(<YarnPanel design={design} image={image} grid={buildChart(design, image, 's').grid} onChange={onChange} />);
+  render(<YarnPanel design={design} grid={buildChart(design, image, 's').grid} onChange={onChange} />);
+  return onChange;
+}
+function picture(design: Design = makeDesign()) {
+  const onChange = vi.fn<(d: Design) => void>();
+  render(<PicturePanel design={design} image={image} onChange={onChange} onReplaceImage={vi.fn()} />);
   return onChange;
 }
 const size = (name: string) => within(screen.getByRole('group', { name: `尺寸 ${name}` }));
@@ -69,7 +75,7 @@ describe('SettingsPanel', () => {
     expect(await name(['2', '3'])).toBe('4');
   });
   test('switches between A and B', async () => {
-    const onChange = settings();
+    const onChange = picture();
     await userEvent.click(screen.getByLabelText(/B 大小不變/));
     expect(onChange.mock.calls[0][0].mode).toBe('fixed');
   });
@@ -153,12 +159,12 @@ describe('YarnPanel', () => {
   test('matching again uses the real yarn colours', async () => {
     const d = makeDesign();
     d.yarns[1] = { ...d.yarns[1], color: [1, 2, 3] };
-    const onChange = yarns(d);
+    const onChange = picture(d);
     await userEvent.click(screen.getByRole('button', { name: '依線色重新對色' }));
     expect(onChange.mock.calls[0][0].yarns[1].matchColor).toEqual([1, 2, 3]);
   });
   test('picks a new palette from the picture', async () => {
-    const onChange = yarns(setCells(makeDesign(), 's', [{ col: 0, row: 0 }], 1));
+    const onChange = picture(setCells(makeDesign(), 's', [{ col: 0, row: 0 }], 1));
     await userEvent.click(screen.getByRole('button', { name: '重新自動選色' }));
     const next = onChange.mock.calls[0][0];
     expect(next.yarns.map((y) => y.color)).toEqual([[255, 255, 255]]);

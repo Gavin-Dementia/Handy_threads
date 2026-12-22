@@ -1,17 +1,15 @@
-import { useState } from 'react';
 import { removeYarn } from '../core/chart';
-import type { Design, Grid, RgbaImage, Yarn } from '../core/types';
+import type { Design, Grid, Yarn } from '../core/types';
 import { estimateYarn } from '../core/yarn';
 import { newId } from '../platform/id';
 import { ColorField, TextField } from './fields';
-import { SYMBOLS, yarnsFromImage } from './image';
+import { SYMBOLS } from './image';
 import { NumberField } from './NumberField';
 
-const MAX_YARNS = 12;
+export const MAX_YARNS = 12;
 
 interface Props {
   design: Design;
-  image: RgbaImage;
   /** The chart of the size being viewed. */
   grid: Grid;
   sizeName?: string;
@@ -22,10 +20,9 @@ interface Props {
 
 const metres = (m: number) => (m < 10 ? m.toFixed(1) : Math.ceil(m).toLocaleString('zh-TW'));
 
-export function YarnPanel({ design, image, grid, sizeName, otherShortages = [], onChange }: Props) {
+export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChange }: Props) {
   const { yarns } = design;
   const blank = design.source === 'blank';
-  const [autoCount, setAutoCount] = useState(Math.max(4, yarns.length));
   const estimates = estimateYarn(grid, design);
   const patch = (index: number, change: Partial<Yarn>) =>
     onChange({ ...design, yarns: yarns.map((y, i) => (i === index ? { ...y, ...change } : y)) });
@@ -85,19 +82,12 @@ export function YarnPanel({ design, image, grid, sizeName, otherShortages = [], 
           >
             新增線
           </button>
-          {!blank && <button onClick={() => onChange({ ...design, yarns: yarns.map((y) => ({ ...y, matchColor: y.color })) })}>依線色重新對色</button>}
         </div>
         <p className="hint">
           {blank
             ? '改線色只會換顏色，不會動到格子。新增的線可以用畫筆畫上去。'
-            : '改線色只會換顏色，不會動到格子。新增的線也不會自動用在圖案上，可以用畫筆畫上去。想照目前的線色重新分配格子時，再按「依線色重新對色」。'}
+            : '改線色只會換顏色，不會動到格子。新增的線也不會自動用在圖案上，可以用畫筆畫上去。想照目前的線色重新分配格子時，到「圖片」模式按「依線色重新對色」。'}
         </p>
-        {!blank && (
-          <div className="auto-colors">
-            <NumberField label="色數（1–12）" value={autoCount} validate={(v) => (Number.isInteger(v) && v <= MAX_YARNS ? null : '請輸入 1 到 12 的整數')} onCommit={setAutoCount} />
-            <button onClick={() => onChange({ ...design, yarns: yarnsFromImage(image, autoCount), backgroundIndex: 0 })}>重新自動選色</button>
-          </div>
-        )}
       </section>
 
       <section className="panel">

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { chartBox, createProject } from './helpers';
+import { chartBox, createProject, goTo, openDisplay, openProject, useTool as tool } from './helpers';
 
 const total = async (page: Page) => {
   const texts = await page.getByText(/^[\d,]+ 針，約/).allTextContents();
@@ -12,24 +12,30 @@ const drag = async (page: Page, x1: number, y1: number, x2: number, y2: number) 
   await page.mouse.move(box.x + x2, box.y + y2, { steps: 4 });
   await page.mouse.up();
 };
-const tool = (page: Page, name: string) => page.getByRole('group', { name: '工具' }).getByRole('button', { name }).click();
 const ink = (page: Page, name: string | RegExp) => page.getByRole('group', { name: '要畫的東西' }).getByRole('button', { name }).click();
 
 test('cuts a symmetric neckline, copies it to other sizes and restores it', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   expect(await total(page)).toBe(80 * 112);
-  await ink(page, '沒有針');
+  await goTo(page, '外形');
+  await ink(page, '去掉針');
   await tool(page, '方形');
   await page.getByLabel('左右對稱').check();
   await drag(page, 3, 3, 40, 30);
+  await goTo(page, '上色');
   await expect.poll(() => total(page)).toBeLessThan(80 * 112);
   const removed = 80 * 112 - (await total(page));
   expect(removed % 2).toBe(0);
+  await goTo(page, '外形');
   await page.getByRole('button', { name: '外形套用到其他尺寸' }).click();
+  await goTo(page, '上色');
   await page.getByRole('button', { name: '尺寸 L', exact: true }).click();
   await expect.poll(() => total(page)).toBeLessThan(120 * 168);
   await page.getByRole('button', { name: '尺寸 S', exact: true }).click();
+  await goTo(page, '外形');
   await page.getByRole('button', { name: '清除外形' }).click();
+  await goTo(page, '上色');
   await expect.poll(() => total(page)).toBe(80 * 112);
   await page.getByRole('button', { name: '復原' }).click();
   await expect.poll(() => total(page)).toBe(80 * 112 - removed);
@@ -37,6 +43,7 @@ test('cuts a symmetric neckline, copies it to other sizes and restores it', asyn
 
 test('draws lines and circles, and a drag is one undo step', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   const black = () => page.getByText(/^[\d,]+ 針，約/).nth(1).textContent();
   const start = await black();
   await ink(page, '用 線 B 作畫');
@@ -56,6 +63,7 @@ test('draws lines and circles, and a drag is one undo step', async ({ page }) =>
 
 test('moves, copies and flips a selected area', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   const black = async () => Number((await page.getByText(/^[\d,]+ 針，約/).nth(1).textContent())!.split(' ')[0].replaceAll(',', ''));
   await ink(page, '用 線 B 作畫');
   await tool(page, '方形');
@@ -78,7 +86,7 @@ test('moves, copies and flips a selected area', async ({ page }) => {
 
 test('places a cable from the symbol list, and it survives a reload', async ({ page }) => {
   await createProject(page);
-  await page.getByRole('button', { name: /針法符號/ }).click();
+  await goTo(page, '針法');
   await expect(page.getByRole('region', { name: '針法符號表' }).getByText(/Craft Yarn Council/)).toBeVisible();
   await page.getByRole('button', { name: /2\/2 右上交叉針（2\/2 LC）/ }).click();
   const box = await chartBox(page);
@@ -91,15 +99,18 @@ test('places a cable from the symbol list, and it survives a reload', async ({ p
 
 test('notes that edits of the other mode are kept', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   await ink(page, '用 線 B 作畫');
   await tool(page, '畫筆');
   await drag(page, 10, 10, 40, 10);
+  await goTo(page, '圖片');
   await page.getByLabel(/B 大小不變/).check();
   await expect(page.getByText('A 模式的手動修改還留著，切回 A 就會出現。')).toBeVisible();
 });
 
 test('deleting a yarn keeps the chosen brush colour', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   await ink(page, '用 線 C 作畫');
   await page.getByRole('button', { name: '刪除 線 B' }).click();
   await expect(page.getByRole('button', { name: '用 線 C 作畫' })).toHaveAttribute('aria-pressed', 'true');
@@ -119,6 +130,7 @@ test('a change made while a new picture is processed is kept', async ({ page }) 
     }) as typeof window.createImageBitmap;
   });
   await page.getByRole('button', { name: '使用這張圖' }).click();
+  await openProject(page);
   await page.getByRole('button', { name: '圈織' }).click();
   await expect(page.getByRole('button', { name: '使用這張圖' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '圈織' })).toHaveAttribute('aria-pressed', 'true');
@@ -143,9 +155,11 @@ test('the knitting view does not flicker at any window height', async ({ page })
 
 test('a selection does not outlive the chart it was made on', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   await tool(page, '選取');
   await drag(page, 200, 200, 300, 300);
   await expect(page.getByRole('button', { name: '左右翻轉' })).toBeVisible();
+  await openProject(page);
   await page.getByLabel('10 cm 針數').fill('10');
   await page.getByLabel('10 cm 針數').press('Enter');
   await expect(page.getByText(/織片 40 針/)).toBeVisible();
@@ -154,7 +168,7 @@ test('a selection does not outlive the chart it was made on', async ({ page }) =
 
 test('switches to Russian symbols and keeps the choice', async ({ page }) => {
   await createProject(page);
-  await page.getByRole('button', { name: /針法符號/ }).click();
+  await goTo(page, '針法');
   await page.getByRole('region', { name: '針法符號表' }).getByRole('button', { name: '俄式', exact: true }).click();
   await expect(page.getByRole('button', { name: '左上二併針（2 п. вместе лиц.）' })).toBeVisible();
   await expect(page.getByRole('button', { name: '一針放五針（1-to-5，沿用美式）' })).toBeVisible();
@@ -164,12 +178,13 @@ test('switches to Russian symbols and keeps the choice', async ({ page }) => {
   await expect(page.getByText('用到的針法：左上二併針。')).toBeVisible();
   await expect(page.getByText('已儲存')).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: /針法符號/ }).click();
+  await goTo(page, '針法');
   await expect(page.getByRole('region', { name: '針法符號表' }).getByRole('button', { name: '俄式', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('highlights a tapped shape or a selected area, and keeps it', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   const outline = page.getByRole('group', { name: '描邊' });
   const picture = () => page.getByTestId('chart').evaluate((el) => (el as HTMLCanvasElement).toDataURL());
   await ink(page, '用 線 B 作畫');
@@ -179,6 +194,7 @@ test('highlights a tapped shape or a selected area, and keeps it', async ({ page
   const before = await picture();
   const box = await chartBox(page);
   await page.mouse.click(box.x + 30, box.y + 30);
+  await openDisplay(page);
   await expect(outline.getByRole('button', { name: '選的部分' })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(picture).not.toBe(before);
   await outline.getByRole('button', { name: '關' }).click();
@@ -198,23 +214,25 @@ test('highlights a tapped shape or a selected area, and keeps it', async ({ page
 
 test('the symbol column compares both systems and picks a stitch', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '針法');
   const column = page.getByRole('region', { name: '符號對照' });
   await column.getByText('完整對照表').click();
   await expect(column.getByRole('columnheader', { name: '俄式' })).toBeVisible();
   await expect(column.getByRole('link', { name: /Craft Yarn Council/ })).toHaveAttribute('href', /craftyarncouncil\.com/);
   await column.getByRole('button', { name: '選用 上針', exact: true }).click();
-  await expect(page.getByRole('button', { name: '符號', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^顯示：符號/ })).toBeVisible();
   const box = await chartBox(page);
   await page.mouse.click(box.x + 20, box.y + 300);
   await expect(page.getByText('用到的針法：上針')).toBeVisible();
-  await ink(page, '用 線 B 作畫');
-  await expect(page.getByRole('button', { name: '格子', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await goTo(page, '上色');
+  await expect(page.getByRole('button', { name: /^顯示：格子/ })).toBeVisible();
 });
 
 test('Japanese style: white paper, own colours, empty means purl', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '針法');
   const column = page.getByRole('region', { name: '符號對照' });
-  await column.getByRole('button', { name: '日式' }).click();
+  await page.getByRole('group', { name: '符號系統' }).getByRole('button', { name: '日式' }).click();
   await column.getByRole('group', { name: '空白格代表' }).getByRole('button', { name: '上針' }).click();
   await column.getByText('完整對照表').click();
   await column.getByRole('button', { name: '選用 下針', exact: true }).click();
@@ -245,7 +263,7 @@ test('Japanese style: white paper, own colours, empty means purl', async ({ page
   await expect.poll(green).toBeGreaterThan(50);
   await expect(page.getByText('已儲存')).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: '符號', exact: true }).click();
+  await goTo(page, '針法');
   await expect(page.getByLabel('符號顏色')).toHaveValue('#0000c8');
   await expect.poll(green).toBeGreaterThan(50);
 });

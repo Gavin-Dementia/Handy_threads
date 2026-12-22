@@ -40,7 +40,8 @@ interface Props {
 export function StitchPicker({ set, blank, selected, onSet, onPick, onClear }: Props) {
   return (
     <section className="panel" aria-label="針法符號表">
-      <p className="hint">選一個符號，再到織圖上點或拖。空白格目前代表{blank === 'purl' ? '上針' : '下針'}，可在「針法符號」欄更改。</p>
+      <h2>針法符號</h2>
+      <p className="hint">選一個符號，再到織圖上點或拖。空白格目前代表{blank === 'purl' ? '上針' : '下針'}，可在下面的「對照和空白格」更改。</p>
       <div className="toolbar">
         <SymbolSetSwitch set={set} onSet={onSet} />
         <button aria-pressed={selected === null} onClick={onClear}>清除符號</button>

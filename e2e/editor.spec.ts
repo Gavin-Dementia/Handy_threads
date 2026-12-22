@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createProject } from './helpers';
+import { createProject, goTo, openDisplay, openProject, showAs } from './helpers';
 
 /** Size in pixels of the dark circle on the chart canvas. */
 const circle = (page: Page) =>
@@ -27,7 +27,7 @@ const canvasPixel = (page: Page, x: number, y: number) =>
 
 test('a circle stays round at the real proportions', async ({ page }) => {
   await createProject(page);
-  await page.getByRole('button', { name: '成品預覽' }).click();
+  await showAs(page, '成品預覽');
   await expect.poll(async () => (await circle(page)).width).toBeGreaterThan(50);
   const { width, height } = await circle(page);
   // The circle is 0.76 × 48 = 36 stitches wide; allow one stitch of difference
@@ -40,20 +40,29 @@ test('a circle stays round at the real proportions', async ({ page }) => {
 test('A scales the picture with the size and B keeps it', async ({ page }) => {
   await createProject(page);
   await expect(page.getByText('織片 80 針 × 112 行')).toBeVisible();
+  await goTo(page, '上色');
   const small = await motifStitches(page);
+  await goTo(page, '圖片');
   await page.getByRole('button', { name: '尺寸 L', exact: true }).click();
   await expect(page.getByText('圖案 72 針 × 101 行')).toBeVisible();
+  await goTo(page, '上色');
   expect(await motifStitches(page)).not.toBe(small);
+  await goTo(page, '圖片');
   await page.getByLabel(/B 大小不變/).check();
   await expect(page.getByText('織片 120 針 × 168 行')).toBeVisible();
   await expect(page.getByText('圖案 48 針 × 67 行')).toBeVisible();
+  await goTo(page, '上色');
   expect(await motifStitches(page)).toBe(small);
 });
 
 test('paints, fills, picks and undoes', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   const box = (await page.getByTestId('chart').boundingBox())!;
-  const before = await canvasPixel(page, 41, 41);
+  // The middle of the stitch at 41, 40, away from the grid lines
+  const middle = (at: number, stitches: number, length: number) => (Math.floor(at / ((length - 28) / stitches)) + 0.5) * ((length - 28) / stitches);
+  const [x, y] = [middle(41, 80, box.width), middle(40, 112, box.height)];
+  const before = await canvasPixel(page, x, y);
 
   await page.getByRole('button', { name: '畫筆' }).click();
   await page.getByRole('button', { name: '用 線 B 作畫' }).click();
@@ -61,12 +70,12 @@ test('paints, fills, picks and undoes', async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(box.x + 60, box.y + 40, { steps: 3 });
   await page.mouse.up();
-  await expect.poll(() => canvasPixel(page, 41, 41)).not.toEqual(before);
+  await expect.poll(() => canvasPixel(page, x, y)).not.toEqual(before);
   const painted = await motifStitches(page);
 
   // One drag is one undo step
   await page.getByRole('button', { name: '復原' }).click();
-  await expect.poll(() => canvasPixel(page, 41, 41)).toEqual(before);
+  await expect.poll(() => canvasPixel(page, x, y)).toEqual(before);
   await page.getByRole('button', { name: '重做' }).click();
   await expect.poll(() => motifStitches(page)).toBe(painted);
 
@@ -74,7 +83,7 @@ test('paints, fills, picks and undoes', async ({ page }) => {
   await page.mouse.click(box.x + 40, box.y + 120);
   await expect(page.getByRole('button', { name: '用 線 A 作畫' })).toHaveAttribute('aria-pressed', 'true');
 
-  await page.getByRole('button', { name: '填色' }).click();
+  await page.getByRole('button', { name: '填滿' }).click();
   await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   await page.mouse.click(box.x + 10, box.y + 200);
   await expect.poll(() => canvasPixel(page, 10, 205)).not.toEqual(before);
@@ -82,12 +91,14 @@ test('paints, fills, picks and undoes', async ({ page }) => {
 
 test('asks before a new gauge discards manual stitches', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   const box = (await page.getByTestId('chart').boundingBox())!;
   await page.getByRole('button', { name: '畫筆' }).click();
   await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   await page.mouse.click(box.x + 40, box.y + 40);
   const edited = await motifStitches(page);
 
+  await openProject(page);
   const gauge = page.getByLabel('10 cm 針數');
   await gauge.fill('14');
   await gauge.press('Enter');
@@ -107,8 +118,10 @@ test('asks before a new gauge discards manual stitches', async ({ page }) => {
 
 test('long floats are listed, and drawn only on request', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   await expect(page.getByText(/處渡線超過 2.5 cm/)).toBeVisible();
   const before = await canvasPixel(page, 330, 240);
+  await openDisplay(page);
   await page.getByLabel('標出渡線').check();
   const red = () => page.getByTestId('chart').evaluate((el) => {
     const c = el as HTMLCanvasElement;
@@ -135,8 +148,9 @@ test('changes are kept after reloading', async ({ page }) => {
 
 test('zooming in keeps painting on the stitch under the pointer', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '放大' }).click();
-  await page.getByRole('button', { name: '成品預覽' }).click();
+  await showAs(page, '成品預覽');
   await page.getByTestId('chart-scroll').evaluate((el) => el.scrollTo(700, 900));
   const isDark = async (x: number, y: number) => (await canvasPixel(page, x, y))[0] < 60;
   await expect.poll(() => isDark(60, 60)).toBe(true); // inside the circle
@@ -150,6 +164,7 @@ test('zooming in keeps painting on the stitch under the pointer', async ({ page 
 
 test('a very fast stroke is painted to its end', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   const box = (await page.getByTestId('chart').boundingBox())!;
   const old = await canvasPixel(page, 90, 41);
   await page.getByRole('button', { name: '畫筆' }).click();
@@ -168,7 +183,8 @@ test('a very fast stroke is painted to its end', async ({ page }) => {
 
 test('pinching with the fill tool does not fill', async ({ page }) => {
   await createProject(page);
-  await page.getByRole('button', { name: '填色' }).click();
+  await goTo(page, '上色');
+  await page.getByRole('button', { name: '填滿' }).click();
   await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   const before = await motifStitches(page);
   await page.getByTestId('chart').evaluate((el) => {

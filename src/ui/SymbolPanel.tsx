@@ -1,7 +1,7 @@
 import { SYMBOL_SETS, symbolFor } from '../core/symbolSets';
 import { STITCHES, type Stitch } from '../core/stitches';
 import type { Design } from '../core/types';
-import { StitchIcon, SymbolSetSwitch } from './StitchPicker';
+import { StitchIcon } from './StitchPicker';
 
 const LINKS = [
   ['https://www.craftyarncouncil.com/standards/knit-chart-symbols', '美式：Craft Yarn Council 官方符號表（英文）'],
@@ -40,8 +40,7 @@ interface Props {
 export function SymbolPanel({ design, used, onChange, onPick }: Props) {
   return (
     <section className="panel" aria-label="符號對照">
-      <h2>針法符號</h2>
-      <SymbolSetSwitch set={design.symbolSet} onSet={(symbolSet) => onChange({ ...design, symbolSet })} />
+      <h2>對照和空白格</h2>
       <div className="labelled">
         <span id="blank-label">空白格代表</span>
         <div className="segmented" role="group" aria-labelledby="blank-label">

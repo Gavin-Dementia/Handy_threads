@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { goTo, openProject } from './helpers';
 
 async function createBlank(page: Page, cols = 40, rows = 40) {
   await page.goto('/');
@@ -11,6 +12,7 @@ async function createBlank(page: Page, cols = 40, rows = 40) {
   await expect(page.getByTestId('chart')).toBeVisible();
 }
 const setRows = async (page: Page, rows: number) => {
+  await openProject(page);
   const field = page.getByRole('group', { name: '尺寸 1', exact: true }).getByLabel('行數');
   await field.fill(String(rows));
   await field.press('Enter');
@@ -23,7 +25,7 @@ const clickChart = async (page: Page, x: number, y: number) => {
 test('a cable survives adding rows and reloading', async ({ page }) => {
   await createBlank(page, 30, 20);
   await expect(page.getByText('織片 30 針 × 20 行')).toBeVisible();
-  await page.getByRole('button', { name: /針法符號/ }).click();
+  await goTo(page, '針法');
   await page.getByRole('button', { name: /^2\/2 右上交叉針（2\/2 LC）/ }).click();
   await clickChart(page, 60, 60);
   const used = page.getByText('用到的針法：2/2 右上交叉針');
@@ -76,9 +78,11 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: '空白織圖' }).tap();
     await fits();
     await page.getByRole('button', { name: '開始畫' }).tap();
+    await openProject(page);
     await expect(page.getByLabel('行數', { exact: true })).toBeVisible();
     await fits();
-    await page.getByRole('button', { name: '沒有針' }).tap();
+    await goTo(page, '外形');
+    await page.getByRole('button', { name: '去掉針' }).tap();
     const box = (await page.getByTestId('chart').boundingBox())!;
     await page.touchscreen.tap(box.x + 20, box.y + 20);
     await expect(page.getByText('已儲存')).toBeVisible();

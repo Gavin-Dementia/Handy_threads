@@ -1,0 +1,50 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Design } from '../core/types';
+import type { View } from './drawChart';
+
+const VIEWS: [View, string][] = [['grid', '格子'], ['symbol', '符號'], ['actual', '成品預覽']];
+const OUTLINES = [['off', '關'], ['similar', '相近顏色'], ['picked', '選的部分']] as const;
+
+interface Props {
+  view: View;
+  onView(view: View): void;
+  outline: Design['outline'];
+  onOutline(outline: Design['outline']): void;
+  /** Further switches that depend on the chart. */
+  children: ReactNode;
+}
+
+/** How the chart is shown. Nothing in here changes the knitting. */
+export function DisplayMenu({ view, onView, outline, onOutline, children }: Props) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const press = (e: PointerEvent) => { if (!root.current!.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    addEventListener('pointerdown', press);
+    addEventListener('keydown', key);
+    return () => {
+      removeEventListener('pointerdown', press);
+      removeEventListener('keydown', key);
+    };
+  }, [open]);
+
+  return (
+    <div className="menu" ref={root}>
+      <button aria-expanded={open} onClick={() => setOpen(!open)}>顯示：{VIEWS.find(([id]) => id === view)![1]} {open ? '▲' : '▼'}</button>
+      {open && (
+        <div className="panel menu-panel" role="group" aria-label="顯示設定">
+          <div className="segmented" role="group" aria-label="顯示方式">
+            {VIEWS.map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => onView(id)}>{label}</button>)}
+          </div>
+          {children}
+          <span id="outline-label">描邊</span>
+          <div className="segmented" role="group" aria-labelledby="outline-label">
+            {OUTLINES.map(([id, label]) => <button key={id} aria-pressed={outline === id} onClick={() => onOutline(id)}>{label}</button>)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

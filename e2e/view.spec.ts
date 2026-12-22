@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { chartBox, createProject } from './helpers';
+import { chartBox, createProject, goTo } from './helpers';
 
 const zoomIn = (page: Page) => page.getByRole('button', { name: '放大' }).click();
 const scrolled = (page: Page) => page.getByTestId('chart-scroll').evaluate((el) => [el.scrollLeft, el.scrollTop]);
@@ -65,6 +65,7 @@ test('the chart can be dragged with the mouse, on both pages', async ({ page }) 
   await drag(page, 60, 40);
   await expect.poll(() => scrolled(page)).toEqual([x, y]);
   // Drawing tools keep drawing
+  await goTo(page, '上色');
   await page.getByRole('button', { name: '選取' }).click();
   await drag(page, -60, -40);
   expect(await scrolled(page)).toEqual([x, y]);
@@ -87,10 +88,11 @@ test('zooming out works at once after pressing + too often', async ({ page }) =>
 
 test('on a computer the page stays put and each column scrolls by itself', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
-  const settings = page.locator('.settings');
+  const settings = page.locator('.mode-settings');
   await settings.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  const gap = await settings.evaluate((el) => innerHeight - el.lastElementChild!.getBoundingClientRect().bottom);
+  const gap = await settings.evaluate((el) => el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom);
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThan(40);
   // The last line under the chart can be reached too
@@ -100,6 +102,7 @@ test('on a computer the page stays put and each column scrolls by itself', async
 
 test('each remaining tool does what its name says', async ({ page }) => {
   await createProject(page);
+  await goTo(page, '上色');
   const box = () => chartBox(page);
   const tool = (name: string) => page.getByRole('group', { name: '工具' }).getByRole('button', { name }).click();
   const count = async () => Number((await page.getByText(/^[\d,]+ 針，約/).nth(1).textContent())!.split(' ')[0].replaceAll(',', ''));

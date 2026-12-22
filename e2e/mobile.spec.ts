@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createProject, drawImage } from './helpers';
+import { createProject, drawImage, goTo } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 const noSidewaysScroll = async (page: Page) =>
@@ -37,7 +37,7 @@ test('the current row is scrolled into view when zoomed in', async ({ page }) =>
 
 test('designing works on a phone, including painting with a finger', async ({ page }) => {
   await createProject(page);
-  await page.getByRole('button', { name: '設計', exact: true }).tap();
+  await goTo(page, '上色');
   await noSidewaysScroll(page);
   const count = page.getByText(/^[\d,]+ 針，約/).nth(1);
   const before = await count.textContent();
@@ -69,8 +69,7 @@ test('a row with many colour changes wraps instead of being cut off', async ({ p
 
 test('the shaping tools fit a phone', async ({ page }) => {
   await createProject(page);
-  await page.getByRole('button', { name: '設計', exact: true }).tap();
-  await page.getByRole('button', { name: /針法符號/ }).tap();
+  await goTo(page, '針法');
   await noSidewaysScroll(page);
   const name = page.getByRole('button', { name: /2\/2 右上交叉針（下層上針）/ }).locator('span');
   expect((await name.boundingBox())!.width).toBeGreaterThan(100);

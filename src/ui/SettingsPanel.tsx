@@ -10,25 +10,30 @@ import { NumberField } from './NumberField';
 interface Props {
   design: Design;
   onChange(design: Design): void;
-  onReplaceImage(): void;
+}
+
+/** A number that decides how large the charts become, refused when they would get too large. */
+export function ChartSizeField({ change, onChange, ...field }: {
+  label: string; value: number; suffix: string; rule?: 'any'; change(value: number): Design; onChange(design: Design): void;
+}) {
+  return (
+    <NumberField
+      {...field}
+      onCommit={(v) => onChange(change(v))}
+      validate={(v) => (validateDesign(change(v)) ? '超過 500 × 800 格，請調整尺寸或密度' : null)}
+    />
+  );
 }
 
 const round = (cm: number) => Math.round(cm * 10) / 10;
 
-export function SettingsPanel({ design, onChange, onReplaceImage }: Props) {
+export function SettingsPanel({ design, onChange }: Props) {
   const { gauge, motif, sizes, mode } = design;
   const blank = design.source === 'blank';
   const withGauge = (next: Gauge): Design => (blank ? setBlankGauge(design, next) : { ...design, gauge: next });
   /** Shared by every field that affects the chart size. */
-  const sized = (label: string, value: number, change: (v: number) => Design, extra = {}) => (
-    <NumberField
-      label={label}
-      value={value}
-      onCommit={(v) => onChange(change(v))}
-      validate={(v) => (validateDesign(change(v)) ? '超過 500 × 800 格，請調整尺寸或密度' : null)}
-      {...extra}
-    />
-  );
+  const sized = (label: string, value: number, change: (v: number) => Design, suffix: string) =>
+    <ChartSizeField label={label} value={value} change={change} suffix={suffix} onChange={onChange} />;
   const withSize = (id: string, patch: Partial<Size>): Design => ({
     ...design, sizes: sizes.map((s) => (s.id === id ? { ...s, ...patch } : s)),
   });
@@ -54,15 +59,14 @@ export function SettingsPanel({ design, onChange, onReplaceImage }: Props) {
     });
   }
 
-  const base = sizes.find((s) => s.id === motif.baseSizeId)!;
   return (
     <>
       <section className="panel">
         <h2>密度</h2>
         <p className="hint">先織一塊樣片，量 10 公分有幾針、幾行。</p>
         <div className="fields">
-          {sized('10 cm 針數', gauge.stitchesPer10cm, (v) => withGauge({ ...gauge, stitchesPer10cm: v }), { suffix: '針' })}
-          {sized('10 cm 行數', gauge.rowsPer10cm, (v) => withGauge({ ...gauge, rowsPer10cm: v }), { suffix: '行' })}
+          {sized('10 cm 針數', gauge.stitchesPer10cm, (v) => withGauge({ ...gauge, stitchesPer10cm: v }), '針')}
+          {sized('10 cm 行數', gauge.rowsPer10cm, (v) => withGauge({ ...gauge, rowsPer10cm: v }), '行')}
         </div>
       </section>
 
@@ -81,8 +85,8 @@ export function SettingsPanel({ design, onChange, onReplaceImage }: Props) {
                   </>
                 ) : (
                   <>
-                    {sized('寬', size.widthCm, (v) => withSize(size.id, { widthCm: v }), { suffix: 'cm' })}
-                    {sized('高', size.heightCm, (v) => withSize(size.id, { heightCm: v }), { suffix: 'cm' })}
+                    {sized('寬', size.widthCm, (v) => withSize(size.id, { widthCm: v }), 'cm')}
+                    {sized('高', size.heightCm, (v) => withSize(size.id, { heightCm: v }), 'cm')}
                   </>
                 )}
               </div>
@@ -114,31 +118,6 @@ export function SettingsPanel({ design, onChange, onReplaceImage }: Props) {
         </button>
         {blank && <p className="hint">加大時，新的行加在上方，新的針加在左邊；改小時也從那裡切掉。</p>}
       </section>
-
-      {!blank && (
-        <section className="panel">
-          <h2>圖案</h2>
-          <label className="check">
-            <input type="radio" name="mode" checked={mode === 'scale'} onChange={() => onChange({ ...design, mode: 'scale' })} />
-            A 圖案縮放：跟著尺寸變大變小
-          </label>
-          <label className="check">
-            <input type="radio" name="mode" checked={mode === 'fixed'} onChange={() => onChange({ ...design, mode: 'fixed' })} />
-            B 大小不變：只改周圍留白
-          </label>
-          {mode === 'scale' && <p className="hint">下面的數字是基準尺寸 {base.name} 的大小，其他尺寸按寬度比例換算。</p>}
-          <div className="fields">
-            {sized('圖案寬度', motif.widthCm, (v) => ({ ...design, motif: { ...motif, widthCm: v } }), { suffix: 'cm' })}
-            {sized('距上緣', motif.topCm, (v) => ({ ...design, motif: { ...motif, topCm: v } }), { suffix: 'cm', rule: 'any' })}
-            {sized('左右偏移', motif.offsetXCm, (v) => ({ ...design, motif: { ...motif, offsetXCm: v } }), { suffix: 'cm', rule: 'any' })}
-          </div>
-          <label className="check">
-            <input type="checkbox" checked={design.removeIsolated} onChange={(e) => onChange({ ...design, removeIsolated: e.target.checked })} />
-            清除孤立針
-          </label>
-          <button onClick={onReplaceImage}>更換圖片</button>
-        </section>
-      )}
 
       <section className="panel">
         <h2>織法</h2>

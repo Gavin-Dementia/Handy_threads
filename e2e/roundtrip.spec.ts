@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { CIRCLE, createProject, drawImage } from './helpers';
+import { CIRCLE, createProject, drawImage, goTo, openProject } from './helpers';
 
 test('a project made on a computer opens on a phone unchanged', async ({ page, browser }) => {
   await createProject(page, undefined, '圍巾');
+  await goTo(page, '上色');
   await page.getByRole('button', { name: '畫筆' }).click();
   await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   const box = (await page.getByTestId('chart').boundingBox())!;
@@ -35,13 +36,14 @@ test('a project made on a computer opens on a phone unchanged', async ({ page, b
   await other.getByLabel('匯入作品檔').setInputFiles({ name: '圍巾.json', mimeType: 'application/json', buffer });
   await other.getByRole('button', { name: '開啟 圍巾' }).click();
   await expect(other.getByRole('heading', { name: /第 6 行/ })).toBeVisible();
-  await other.getByRole('button', { name: '設計', exact: true }).click();
+  await goTo(other, '上色');
   expect(await counts(other)).toEqual(original);
   await phone.close();
 });
 
 test('exports the chart as a PNG', async ({ page }) => {
   await createProject(page, undefined, '圍巾');
+  await openProject(page);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: '匯出 PNG' }).click(),
@@ -57,6 +59,7 @@ test('exports the chart as a PNG', async ({ page }) => {
 
 test('prints the chart with its yarn key and without buttons', async ({ page }) => {
   await createProject(page, undefined, '圍巾');
+  await openProject(page);
   await page.evaluate(() => { window.print = () => { document.title = 'printed'; }; });
   await page.getByRole('button', { name: '列印' }).click();
   await expect(page).toHaveTitle('printed');
