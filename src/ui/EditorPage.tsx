@@ -1,5 +1,5 @@
 import { useReducer, useState } from 'react';
-import type { Project } from '../core/types';
+import type { Project, RgbaImage } from '../core/types';
 import type { Platform } from '../platform/types';
 import { DesignView } from './DesignView';
 import { downloadProject } from './download';
@@ -10,11 +10,16 @@ import { useImage } from './useChart';
 
 const STATUS = { saved: '已儲存', saving: '儲存中…', failed: '儲存失敗', conflict: '沒有儲存' };
 
+/** Stands in for the picture of a blank chart, which never looks at it. */
+const NO_PICTURE: RgbaImage = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) };
+
 export function EditorPage({ initial, platform }: { initial: Project; platform: Platform }) {
   const [state, dispatch] = useReducer(editorReducer, initial, initialState);
   const { project } = state;
   const { status } = useAutosave(project, platform.store);
-  const { image, failed } = useImage(project.design.imageDataUrl);
+  const blank = project.design.source === 'blank';
+  const { image: picture, failed } = useImage(blank ? null : project.design.imageDataUrl);
+  const image = blank ? NO_PICTURE : picture;
   const [chosenSize, setSizeId] = useState(project.design.sizes[0].id);
   const [page, setPage] = useState<'design' | 'knit'>(() => (matchMedia('(max-width: 759px)').matches ? 'knit' : 'design'));
   // The chosen size may have been deleted or undone away.

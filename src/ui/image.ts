@@ -1,6 +1,6 @@
 import { DEFAULT_STYLE } from './SymbolStyleBar';
 import { extractPalette } from '../core/palette';
-import type { Project, RgbaImage, Yarn } from '../core/types';
+import type { Design, Gauge, Project, RgbaImage, Yarn } from '../core/types';
 import { newId } from '../platform/id';
 
 const MAX_SIDE = 2000;
@@ -54,42 +54,63 @@ export function yarnsFromImage(image: RgbaImage, count: number): Yarn[] {
   }));
 }
 
+type Start = Pick<Design, 'source' | 'imageDataUrl' | 'imageAspect' | 'gauge' | 'sizes' | 'motif' | 'yarns'>;
+
+const startProject = (name: string, start: Start): Project => ({
+  formatVersion: 1,
+  id: newId(),
+  name,
+  updatedAt: new Date().toISOString(),
+  design: {
+    ...start,
+    mode: 'scale',
+    backgroundIndex: 0,
+    removeIsolated: false,
+    technique: 'stranded',
+    maxFloatCm: 2.5,
+    stitchLengthCm: null,
+    construction: 'flat',
+    edits: {},
+    shapes: {},
+    stitches: {},
+    symbolSet: 'us',
+    outline: 'off',
+    highlights: {},
+    blank: 'knit',
+    symbolStyle: DEFAULT_STYLE,
+  },
+  previousDesign: null,
+  previousProgress: {},
+  progress: {},
+});
+
 /** The picture starts inside a 24 × 28 cm box, which fits the smallest default size. */
 export function newProject(name: string, imageDataUrl: string, image: RgbaImage): Project {
   const sizes = [['S', 40], ['M', 50], ['L', 60]].map(([label, cm]) => ({
     id: newId(), name: label as string, widthCm: cm as number, heightCm: cm as number,
   }));
-  return {
-    formatVersion: 1,
-    id: newId(),
-    name,
-    updatedAt: new Date().toISOString(),
-    design: {
-      source: 'image',
-      imageDataUrl,
-      imageAspect: image.height / image.width,
-      gauge: { stitchesPer10cm: 20, rowsPer10cm: 28 },
-      sizes,
-      mode: 'scale',
-      motif: { baseSizeId: sizes[0].id, widthCm: Math.min(24, 28 / (image.height / image.width)), topCm: 8, offsetXCm: 0 },
-      yarns: yarnsFromImage(image, 4),
-      backgroundIndex: 0,
-      removeIsolated: false,
-      technique: 'stranded',
-      maxFloatCm: 2.5,
-      stitchLengthCm: null,
-      construction: 'flat',
-      edits: {},
-      shapes: {},
-      stitches: {},
-      symbolSet: 'us',
-      outline: 'off',
-      highlights: {},
-      blank: 'knit',
-      symbolStyle: DEFAULT_STYLE,
-    },
-    previousDesign: null,
-    previousProgress: {},
-    progress: {},
-  };
+  const imageAspect = image.height / image.width;
+  return startProject(name, {
+    source: 'image',
+    imageDataUrl,
+    imageAspect,
+    gauge: { stitchesPer10cm: 20, rowsPer10cm: 28 },
+    sizes,
+    motif: { baseSizeId: sizes[0].id, widthCm: Math.min(24, 28 / imageAspect), topCm: 8, offsetXCm: 0 },
+    yarns: yarnsFromImage(image, 4),
+  });
+}
+
+/** A chart to draw from scratch, with one size and one light yarn. */
+export function newBlankProject(name: string, cols: number, rows: number, gauge: Gauge): Project {
+  const size = { id: newId(), name: '1', widthCm: (cols * 10) / gauge.stitchesPer10cm, heightCm: (rows * 10) / gauge.rowsPer10cm };
+  return startProject(name, {
+    source: 'blank',
+    imageDataUrl: '',
+    imageAspect: 1,
+    gauge,
+    sizes: [size],
+    motif: { baseSizeId: size.id, widthCm: 1, topCm: 0, offsetXCm: 0 },
+    yarns: [{ id: newId(), name: '線 A', color: [245, 240, 230], matchColor: null, symbol: '', ballLengthM: null, ballsOwned: null }],
+  });
 }

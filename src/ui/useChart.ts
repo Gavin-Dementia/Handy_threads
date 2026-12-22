@@ -4,10 +4,11 @@ import { layoutMotif } from '../core/layout';
 import type { Design, RgbaImage } from '../core/types';
 import { decodeImage, toRgba } from './image';
 
-/** Decodes the stored picture; keeps showing the previous one until a new one is ready. */
-export function useImage(dataUrl: string): { image: RgbaImage | null; failed: boolean } {
+/** Decodes the stored picture; keeps showing the previous one until a new one is ready. Nothing happens without one. */
+export function useImage(dataUrl: string | null): { image: RgbaImage | null; failed: boolean } {
   const [state, setState] = useState<{ image: RgbaImage | null; failed: boolean }>({ image: null, failed: false });
   useEffect(() => {
+    if (dataUrl === null) return;
     let current = true;
     decodeImage(dataUrl).then(toRgba).then(
       (image) => current && setState({ image, failed: false }),

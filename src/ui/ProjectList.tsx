@@ -98,7 +98,7 @@ export function ProjectList({ store, onOpen, onNew }: Props) {
           </div>
         </section>
       )}
-      {projects?.length === 0 && <p>還沒有作品。按「新作品」選一張圖片開始。</p>}
+      {projects?.length === 0 && <p>還沒有作品。按「新作品」，從圖片或空白織圖開始。</p>}
       <ul className="projects">
         {projects?.map((p) => (
           <li key={p.id}>

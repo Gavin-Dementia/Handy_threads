@@ -3,8 +3,7 @@ import { upgradeProject } from '../core/projectFile';
 import type { Project } from '../core/types';
 import type { Platform } from '../platform/types';
 import { EditorPage } from './EditorPage';
-import { newProject } from './image';
-import { ImageImport } from './ImageImport';
+import { NewProject } from './NewProject';
 import { ProjectList } from './ProjectList';
 import './styles.css';
 
@@ -27,17 +26,13 @@ export function App({ platform }: { platform: Platform }) {
 
   if (hash === '#new') {
     return (
-      <main className="list-page">
-        <ImageImport
-          askName
-          onCancel={() => go('')}
-          onDone={async (url, image, name) => {
-            const project = newProject(name, url, image);
-            await store.save(project);
-            go(`p/${project.id}`);
-          }}
-        />
-      </main>
+      <NewProject
+        onCancel={() => go('')}
+        onSave={async (project) => {
+          await store.save(project);
+          go(`p/${project.id}`);
+        }}
+      />
     );
   }
   if (id) return <OpenProject key={id} id={id} platform={platform} />;
