@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { buildChart, dropEdits, floodCells, removeYarn, setCells, staleEditKeys } from './chart';
-import { makeDesign, makeYarn } from './testing';
+import { makeBlankDesign, makeDesign, makeYarn } from './testing';
 import type { Design, RgbaImage } from './types';
 
 const white: RgbaImage = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) };
@@ -137,4 +137,17 @@ test('one more stitch on a fully painted chart shares everything but its own row
   const b = new Set(Object.values(after.edits.s.rows));
   expect(a).toHaveLength(112);
   expect(a.filter((r) => b.has(r))).toHaveLength(111);
+});
+
+describe('a blank chart', () => {
+  test('is all background, whatever the picture', () => {
+    const { grid, layout } = buildChart(makeBlankDesign(41, 30), white, 's');
+    expect([grid.cols, grid.rows]).toEqual([41, 30]);
+    expect(new Set(grid.cells)).toEqual(new Set([0]));
+    expect(layout).toMatchObject({ motifCols: 41, motifRows: 30, originCol: 0, originRow: 0, oddMargin: false, overflow: false });
+  });
+  test('can be painted', () => {
+    const d = setCells(makeBlankDesign(), 's', [{ col: 3, row: 4 }], 1);
+    expect(buildChart(d, white, 's').grid.cells[4 * 40 + 3]).toBe(1);
+  });
 });

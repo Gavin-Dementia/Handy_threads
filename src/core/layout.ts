@@ -22,6 +22,9 @@ export function layoutMotif(design: Design, sizeId: string): Layout {
   const { gauge, motif } = design;
   const size = sizeById(design, sizeId);
   const { cols, rows } = gridSize(size, gauge);
+  if (design.source === 'blank') {
+    return { cols, rows, motifCols: cols, motifRows: rows, originCol: 0, originRow: 0, oddMargin: false, overflow: false };
+  }
   const k = design.mode === 'scale' ? size.widthCm / sizeById(design, motif.baseSizeId).widthCm : 1;
   const stitches = (cm: number) => Math.round((cm * k * gauge.stitchesPer10cm) / 10);
   const rowsOf = (cm: number) => Math.round((cm * k * gauge.rowsPer10cm) / 10);

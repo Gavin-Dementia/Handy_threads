@@ -22,6 +22,7 @@ export interface SizeLayer<T> { cols: number; rows: number; marks: Record<string
 /** 「符號」畫面的顏色；paper、ink 為 null 表示淡化線色、自動 */
 export interface SymbolStyle { paper: Rgb | null; ink: Rgb | null; glow: Rgb }
 export interface Design {
+  source: 'image' | 'blank';                           // blank：沒有圖片，以針數和行數為準
   imageDataUrl: string; imageAspect: number;           // 裁切後的高 ÷ 寬
   gauge: Gauge; sizes: Size[]; mode: MotifMode; motif: Motif;
   yarns: Yarn[]; backgroundIndex: number; removeIsolated: boolean;

@@ -26,6 +26,9 @@ export interface Chart {
 /** The automatic conversion of the picture alone. Costly, so callers may cache it. */
 export function rasterizeMotif(design: Design, image: RgbaImage, sizeId: string): Grid {
   const { motifCols, motifRows } = layoutMotif(design, sizeId);
+  if (design.source === 'blank') {
+    return { cols: motifCols, rows: motifRows, cells: new Uint8Array(motifCols * motifRows).fill(design.backgroundIndex) };
+  }
   const matched = design.yarns.flatMap((y, index) => (y.matchColor ? [{ index, color: y.matchColor }] : []));
   const BACKGROUND = 255;
   const raw = rasterize(image, motifCols, motifRows, matched.map((m) => m.color), BACKGROUND);

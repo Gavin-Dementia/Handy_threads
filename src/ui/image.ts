@@ -65,6 +65,7 @@ export function newProject(name: string, imageDataUrl: string, image: RgbaImage)
     name,
     updatedAt: new Date().toISOString(),
     design: {
+      source: 'image',
       imageDataUrl,
       imageAspect: image.height / image.width,
       gauge: { stitchesPer10cm: 20, rowsPer10cm: 28 },

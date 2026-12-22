@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { setCells } from './chart';
 import { parseProject, serializeProject } from './projectFile';
-import { makeDesign, makeProject } from './testing';
+import { makeBlankDesign, makeDesign, makeProject } from './testing';
 
 const full = () => makeProject({
   design: setCells(makeDesign(), 's', [{ col: 1, row: 2 }], 1),
@@ -21,8 +21,13 @@ test('a project survives a round trip', () => {
 
 test('files made before shapes and stitches existed still open', () => {
   const old = JSON.parse(serializeProject(full()));
-  for (const d of [old.design, old.previousDesign]) { delete d.shapes; delete d.stitches; delete d.symbolSet; delete d.outline; delete d.highlights; delete d.blank; delete d.symbolStyle; }
+  for (const d of [old.design, old.previousDesign]) { delete d.shapes; delete d.stitches; delete d.symbolSet; delete d.outline; delete d.highlights; delete d.blank; delete d.symbolStyle; delete d.source; }
   expect(parseProject(JSON.stringify(old))).toEqual({ ok: true, project: full() });
+});
+
+test('a blank project survives a round trip', () => {
+  const p = makeProject({ design: makeBlankDesign() });
+  expect(parseProject(serializeProject(p))).toEqual({ ok: true, project: p });
 });
 
 test('a yarn that is not matched yet is allowed', () => {
@@ -60,6 +65,9 @@ describe('parseProject rejects', () => {
     ['an unknown blank stitch', (p) => { p.design.blank = 'xx'; }],
     ['a broken symbol colour', (p) => { p.design.symbolStyle = { paper: null, ink: [1], glow: [1, 2, 3] }; }],
     ['a broken shape', (p) => { p.design.shapes = { s: { cols: 80, rows: 112, marks: { 0: { x: 1 } } } }; }],
+    ['an unknown source', (p) => { p.design.source = 'xx'; }],
+    ['a picture project without its picture', (p) => { p.design.imageDataUrl = ''; }],
+    ['a blank project in fixed mode', (p) => { Object.assign(p.design, { source: 'blank', imageDataUrl: '', mode: 'fixed', edits: {} }); }],
     ['a missing name', (p) => { delete p.name; }],
   ])('%s', (_, change) => {
     expect(damaged(change)).toEqual({ ok: false, reason: 'invalid' });

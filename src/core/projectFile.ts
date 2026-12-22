@@ -32,7 +32,7 @@ const isLayers = (value: unknown, isMark: (v: unknown) => boolean) =>
 
 /** Adds what older versions of the app did not store yet. */
 export function upgradeProject(project: Project): Project {
-  const upgrade = (design: Design): Design => ({ ...design, shapes: design.shapes ?? {}, stitches: design.stitches ?? {}, symbolSet: design.symbolSet ?? 'us',
+  const upgrade = (design: Design): Design => ({ ...design, source: design.source ?? 'image', shapes: design.shapes ?? {}, stitches: design.stitches ?? {}, symbolSet: design.symbolSet ?? 'us',
     outline: design.outline ?? 'off', highlights: design.highlights ?? {},
     blank: design.blank ?? 'knit', symbolStyle: design.symbolStyle ?? { paper: null, ink: null, glow: [255, 221, 87] } });
   return {
@@ -50,7 +50,9 @@ function isDesign(value: unknown): value is Design {
   const isYarnIndex = (v: unknown) => isCount(v) && (v as number) < yarns.length;
 
   return (
-    isString(value.imageDataUrl) && value.imageDataUrl.startsWith('data:image/') &&
+    (value.source === 'blank'
+      ? value.imageDataUrl === '' && value.mode === 'scale'
+      : value.source === 'image' && isString(value.imageDataUrl) && value.imageDataUrl.startsWith('data:image/')) &&
     isPositive(value.imageAspect) &&
     sizes.every((s) =>
       isObject(s) && isString(s.id) && isString(s.name) &&
