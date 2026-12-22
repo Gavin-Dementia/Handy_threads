@@ -157,8 +157,12 @@ export function newProject(name: string, blockName: string, dataUrl: string, ima
     const version = block.versions[i];
     design = placeVersion(design, size.id, version.id, id);
     const k = choice.sameSize ? 1 : size.widthCm / sizes[0].widthCm;
-    const top = Math.round((FROM_TOP * fabric.heightCm * k * design.gauge.rowsPer10cm) / 10);
     const { rows } = gridSize(size, design.gauge);
+    // A tall picture moves up as far as the middle, so that its lower rows are not cut off
+    const top = Math.min(
+      Math.round((FROM_TOP * fabric.heightCm * k * design.gauge.rowsPer10cm) / 10),
+      Math.max(0, Math.floor((rows - version.rows) / 2)),
+    );
     design = updatePlacement(design, size.id, id, (p) => ({ ...p, bottom: rows - top - version.rows }));
   }
   return { ...project, design };
