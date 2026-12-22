@@ -172,6 +172,23 @@ export function ImageImport({ title, nameLabel, size, onSize, severalSizes, desi
                 <NumberField label="裁切寬度" value={crop.width} onCommit={(width) => updateCrop({ ...crop, width })} suffix="px" />
                 <NumberField label="裁切高度" value={crop.height} onCommit={(height) => updateCrop({ ...crop, height })} suffix="px" />
               </div>
+              <h3>轉成格子</h3>
+              {severalSizes && (
+                <div role="group" aria-label="各尺寸的大小">
+                  <label className="check">
+                    <input type="radio" name="same-size" checked={!sameSize} onChange={() => setSameSize(false)} />
+                    A 跟著尺寸變大變小
+                  </label>
+                  <label className="check">
+                    <input type="radio" name="same-size" checked={sameSize} onChange={() => setSameSize(true)} />
+                    B 每個尺寸都一樣大
+                  </label>
+                </div>
+              )}
+              <div className="fields">
+                <NumberField label={`圖案寬度（尺寸 ${size.name}）`} value={widthCm} onCommit={setWidth} suffix="cm" />
+              </div>
+              <p className="hint">寬度和顏色之後都能再改。</p>
             </div>
             <div>
               {sample && colors.picks.length > 0 && <PicturePreview image={sample} picks={colors.picks} design={design} counts={counts} clean={clean} />}
@@ -194,23 +211,6 @@ export function ImageImport({ title, nameLabel, size, onSize, severalSizes, desi
               <p className="hint">{firstSizes(size).slice(1).map((s) => `${s.name} 是 ${s.name === 'M' ? 1.25 : 1.5} 倍`).join('，')}。之後每個尺寸都能分別改。</p>
             </>
           )}
-          <h3>轉成格子</h3>
-          {severalSizes && (
-            <div role="group" aria-label="各尺寸的大小">
-              <label className="check">
-                <input type="radio" name="same-size" checked={!sameSize} onChange={() => setSameSize(false)} />
-                A 跟著尺寸變大變小
-              </label>
-              <label className="check">
-                <input type="radio" name="same-size" checked={sameSize} onChange={() => setSameSize(true)} />
-                B 每個尺寸都一樣大
-              </label>
-            </div>
-          )}
-          <div className="fields">
-            <NumberField label={`圖案寬度（尺寸 ${size.name}）`} value={widthCm} onCommit={setWidth} suffix="cm" />
-          </div>
-          <p className="hint">寬度和顏色之後都能再改。</p>
         </>
       )}
       <div className="actions">

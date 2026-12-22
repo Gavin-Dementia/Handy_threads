@@ -3,6 +3,8 @@ import type { Rgb, RgbaImage } from './types';
 
 const MAX_SAMPLES = 10_000;
 const MAX_COLORS = 12;
+/** Closer than this, two colours look the same, as at the soft edge of a cut-out picture. */
+const VISIBLE = 0.02;
 const distance = (a: Rgb, b: Rgb) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 
 /** Finds representative colours, most common first. Deterministic: no random seeding. */
@@ -27,7 +29,7 @@ export function extractPalette(image: RgbaImage, count: number): Rgb[] {
   const centers: Rgb[] = [closest];
   while (centers.length < wanted) {
     let far = -1;
-    let farDistance = 1e-9;
+    let farDistance = VISIBLE ** 2;
     labs.forEach((lab, i) => {
       const d = Math.min(...centers.map((c) => distance(lab, c)));
       if (d > farDistance) {

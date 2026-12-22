@@ -188,9 +188,9 @@ for (const width of [800, 1000]) {
     await createBlank(page);
     for (let sizes = 1; sizes <= 4; sizes++) {
       const menu = (await (await openDisplay(page)).boundingBox())!;
-      const stage = (await page.locator('.stage').boundingBox())!;
-      expect(menu.x, `${sizes} sizes`).toBeGreaterThanOrEqual(stage.x);
-      expect(menu.x + menu.width, `${sizes} sizes`).toBeLessThanOrEqual(stage.x + stage.width);
+      const bar = (await page.locator('.mode-bar').boundingBox())!;
+      expect(menu.x, `${sizes} sizes`).toBeGreaterThanOrEqual(bar.x);
+      expect(menu.x + menu.width, `${sizes} sizes`).toBeLessThanOrEqual(bar.x + bar.width);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await page.keyboard.press('Escape');
       await openProject(page);

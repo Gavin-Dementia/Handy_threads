@@ -116,6 +116,18 @@ test('a block left outside a smaller fabric can be found again', async ({ page }
   await expect(page.getByLabel('距右')).toHaveValue('4');
 });
 
+test('the fabric can be resized while a block is edited, which goes on', async ({ page }) => {
+  await withBlock(page);
+  await list(page).getByRole('button', { name: '放上 圖塊 1' }).click();
+  await act(page, '編輯圖塊');
+  await setField(page, '織片寬', 26);
+  await expect(page.getByText('織片 26 針 × 20 行')).toBeVisible();
+  await expect(page.getByText('圖塊 3 針 × 2 行')).toBeVisible();
+  await expect(page.getByText(/^正在編輯/)).toBeVisible();
+  await page.getByRole('button', { name: '完成' }).click();
+  await expect(page.getByText('織片 26 針 × 20 行')).toBeVisible();
+});
+
 test('editing ends when the block is undone or the mode changes', async ({ page }) => {
   await withBlock(page);
   await list(page).getByRole('button', { name: '放上 圖塊 1' }).click();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { findVersion, mirrorPlacement, placementAt, shownSize, topLeft } from '../core/blocks';
 import { constrain, ellipseCells, lineCells, rectCells } from '../core/cells';
 import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Clip, type Direction, type Layer } from '../core/area';
@@ -72,13 +72,15 @@ interface Props {
   platform: Platform;
   sizeId: string;
   onSize(id: string): void;
+  /** Shares its line with what belongs to the whole view. */
+  tabs: ReactNode;
   bars: Sidebars;
   mode: Mode;
   view: View;
   onView(view: View): void;
 }
 
-export function DesignView({ state, dispatch, platform, sizeId, onSize, bars, mode, view, onView }: Props) {
+export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, bars, mode, view, onView }: Props) {
   const { project, past, future, pending, refused } = state;
   const { design } = project;
   const fabric = useChart(design, sizeId);
@@ -396,6 +398,51 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, bars, mo
   const update = (change: Parameters<typeof updatePlacement>[3]) => apply(updatePlacement(design, sizeId, chosen!.id, change));
 
   return (
+    <>
+      <div className="toolbar mode-bar">
+        {tabs}
+        <div className="labelled">
+          <button disabled={past.length === 0} onClick={() => dispatch({ type: 'undo' })}>上一步</button>
+          <button disabled={future.length === 0} onClick={() => dispatch({ type: 'redo' })}>下一步</button>
+          {!editing && (
+            <button
+              disabled={clearLayer(design, sizeId, mode) === design} title={`清掉尺寸 ${size.name} 的${DRAWN_HERE[mode]}，其他模式和尺寸不變`}
+              onClick={clearDrawn}
+            >
+              清除編輯
+            </button>
+          )}
+        </div>
+        <DisplayMenu view={view} onView={onView} yarns={design.symbolStyle.yarns} onYarns={(yarns) => apply({ ...design, symbolStyle: { ...design.symbolStyle, yarns } })}
+          outline={design.outline} onOutline={(outline) => apply({ ...design, outline })}>
+          <label className="check"><input type="checkbox" disabled={view === 'actual'} checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
+          {floats.length > 0 && (
+            <label className="check"><input type="checkbox" checked={showFloats} onChange={(e) => setShowFloats(e.target.checked)} />標出渡線</label>
+          )}
+          <label className="check"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />提醒針法和換色互相影響</label>
+        </DisplayMenu>
+        <div className="zoom">
+          <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
+          <button
+            disabled={!selection} title="把選到的圖塊或範圍移到畫面中間"
+            onClick={() => { const [a, b] = selection!; setGoal({ cell: { col: (a.col + b.col) / 2, row: (a.row + b.row) / 2 } }); }}
+          >
+            置中所選
+          </button>
+          <button onClick={() => { setZoom(1); setGoal({}); }}>符合畫面</button>
+          <button aria-label="放大" onClick={() => changeZoom(zoom * 1.4)}>＋</button>
+        </div>
+        <div className="segmented" role="group" aria-label="尺寸">
+          {design.sizes.map((s) => (
+            <button
+              key={s.id} aria-label={`尺寸 ${s.name}`} aria-pressed={s.id === sizeId}
+              onClick={() => { setArea(null); setFloating(null); onSize(s.id); }}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>
+      </div>
     <div className={`design${bars.left ? '' : ' no-left'}${bars.right ? '' : ' no-right'}`}>
       <div className="segmented tools" role="group" aria-label="工具">
         {TOOLS[workspace].map(([id, label]) => (
@@ -434,50 +481,6 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, bars, mo
             <button className="primary" onClick={() => setEdited(null)}>完成</button>
           </div>
         )}
-        <div className="toolbar">
-          <div className="segmented" role="group" aria-label="尺寸">
-            {design.sizes.map((s) => (
-              <button
-                key={s.id} aria-label={`尺寸 ${s.name}`} aria-pressed={s.id === sizeId}
-                onClick={() => { setArea(null); setFloating(null); onSize(s.id); }}
-              >
-                {s.name}
-              </button>
-            ))}
-          </div>
-          <div className="labelled">
-            <button disabled={past.length === 0} onClick={() => dispatch({ type: 'undo' })}>上一步</button>
-            <button disabled={future.length === 0} onClick={() => dispatch({ type: 'redo' })}>下一步</button>
-            {!editing && (
-              <button
-                disabled={clearLayer(design, sizeId, mode) === design} title={`清掉尺寸 ${size.name} 的${DRAWN_HERE[mode]}，其他模式和尺寸不變`}
-                onClick={clearDrawn}
-              >
-                清除編輯
-              </button>
-            )}
-          </div>
-          <DisplayMenu view={view} onView={onView} yarns={design.symbolStyle.yarns} onYarns={(yarns) => apply({ ...design, symbolStyle: { ...design.symbolStyle, yarns } })}
-            outline={design.outline} onOutline={(outline) => apply({ ...design, outline })}>
-            <label className="check"><input type="checkbox" disabled={view === 'actual'} checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
-            {floats.length > 0 && (
-              <label className="check"><input type="checkbox" checked={showFloats} onChange={(e) => setShowFloats(e.target.checked)} />標出渡線</label>
-            )}
-            <label className="check"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />提醒針法和換色互相影響</label>
-          </DisplayMenu>
-          <div className="zoom">
-            <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
-            <button
-              disabled={!selection} title="把選到的圖塊或範圍移到畫面中間"
-              onClick={() => { const [a, b] = selection!; setGoal({ cell: { col: (a.col + b.col) / 2, row: (a.row + b.row) / 2 } }); }}
-            >
-              置中所選
-            </button>
-            <button onClick={() => { setZoom(1); setGoal({}); }}>符合畫面</button>
-            <button aria-label="放大" onClick={() => changeZoom(zoom * 1.4)}>＋</button>
-          </div>
-        </div>
-
         {printing && (
           <PrintView
             project={project} size={size} chart={fabric} view={view === 'symbol' ? 'symbol' : 'grid'}
@@ -615,7 +618,8 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, bars, mo
           )}
         </div>
         <section className="panel about" aria-label="織片">
-          {editing ? <p>圖塊 {grid.cols} 針 × {grid.rows} 行</p> : <FabricSize design={design} size={size} cols={cols} rows={rows} onChange={apply} />}
+          {editing && <p>圖塊 {grid.cols} 針 × {grid.rows} 行</p>}
+          <FabricSize design={design} size={size} cols={cols} rows={rows} onChange={apply} />
           {design.outline === 'picked' && !editing && !fabric.highlight && (
             <p className="hint">還沒有選要描邊的部分。在「上色」或「針法」用「高亮」點一個色塊，或用「選取」框一塊再按「高亮這塊」。</p>
           )}
@@ -642,5 +646,6 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, bars, mo
         </WholeProject>
       </aside>
     </div>
+    </>
   );
 }

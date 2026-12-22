@@ -102,11 +102,15 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .fabric-size .field { display: flex; align-items: center; gap: 6px; margin: 0; font-size: inherit; }
 .fabric-size input { width: 60px !important; }
 .zoom { display: flex; gap: 4px; margin-left: auto; }
+.mode-bar { gap: 4px 10px; margin: 0; padding-right: 10px; background: var(--bar); border-bottom: 1px solid var(--line); }
+.mode-bar .labelled { gap: 4px; }
+/* As wide as its longest wording, so that nothing beside it moves. */
+.mode-bar .menu > button { min-width: 150px; }
 .swatch { width: 34px; padding: 0; border-color: var(--muted); }
 /* A dark and a light ring, so that it shows on yarn of any colour. */
 .swatch[aria-pressed=true] { border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--bg); }
 /* One line whatever is in hand; a long one scrolls sideways. */
-.options { height: 44px; margin-bottom: 8px; overflow: auto hidden; scrollbar-width: thin; display: flex; align-items: center; }
+.options { height: 46px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); overflow: auto hidden; scrollbar-width: thin; display: flex; align-items: center; }
 .options .toolbar { flex-wrap: nowrap; gap: 4px; margin: 0; }
 .options .toolbar > *, .options > .hint { flex: none; margin: 0; white-space: nowrap; }
 .options .check { margin-left: 8px; }
@@ -133,11 +137,13 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .on-design > * { flex: none; }
 .on-design > .design { flex: 1; min-height: 0; align-items: stretch; }
 .on-design :is(button, .file) { min-height: 36px; padding-block: 5px; }
-.stage .toolbar button { padding-inline: 8px; }
+.on-design .toolbar button { padding-inline: 7px; }
 .on-design .top { padding-block: 4px; }
 .stage, .design > .tools, .mode-settings, .whole { overflow-y: auto; overscroll-behavior: contain; }
-.stage { display: flex; flex-direction: column; padding: 8px 12px; }
+.stage { display: flex; flex-direction: column; }
 .stage > * { flex: none; }
+.stage > :is(.panel, .error) { margin: 8px; }
+.stage > .editing { margin: 0; padding: 6px 8px; }
 .stage > .canvas-area { flex: 1 0 320px; }
 .on-design .chart-scroll { height: 100%; }
 /* Bars at the sides like in VS Code, each of which can be hidden. */
@@ -153,7 +159,7 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 @media (max-width: 1100px) { .settings { width: 320px; } }
 
 .pages { margin: 0; }
-.pages button { border-radius: 0 !important; border-width: 2px 0 1px; border-color: transparent transparent var(--line); background: var(--bar); color: var(--muted); }
+.pages button { flex: none; padding-inline: 14px !important; border-radius: 0 !important; border-width: 2px 0 1px; border-color: transparent transparent var(--line); background: var(--bar); color: var(--muted); }
 .pages button[aria-pressed=true] { border-color: var(--red) transparent transparent; background: var(--bg); color: #fff; }
 .on-knit { height: 100dvh; display: flex; flex-direction: column; }
 .knit { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px; width: 100%; max-width: 900px; margin: 0 auto; }

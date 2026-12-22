@@ -48,6 +48,13 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   // The chosen size may have been deleted or undone away.
   const sizeId = project.design.sizes.some((s) => s.id === chosenSize) ? chosenSize : project.design.sizes[0].id;
 
+  const tabs = (
+    <div className="segmented pages" role="group" aria-label="模式">
+      {MODES.map(([id, label]) => <button key={id} aria-pressed={page === id} onClick={() => setPage(id)}>{label}</button>)}
+      <button aria-pressed={page === 'knit'} onClick={() => setPage('knit')}>照著織</button>
+    </div>
+  );
+
   return (
     <div className={`editor on-${page === 'knit' ? 'knit' : 'design'}`}>
       <header className="top">
@@ -64,12 +71,6 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
           {status === 'failed' ? '立即匯出作品檔' : '匯出作品檔'}
         </button>
       </header>
-      {!phone && (
-        <div className="segmented pages" role="group" aria-label="模式">
-          {MODES.map(([id, label]) => <button key={id} aria-pressed={page === id} onClick={() => setPage(id)}>{label}</button>)}
-          <button aria-pressed={page === 'knit'} onClick={() => setPage('knit')}>照著織</button>
-        </div>
-      )}
       {status === 'failed' && (
         <p role="alert" className="error banner">瀏覽器沒有存下最新的修改，可能是空間不足。請立即匯出作品檔，以免遺失。</p>
       )}
@@ -80,7 +81,10 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
         </div>
       )}
       {page === 'knit' ? (
-        <KnitPage project={project} dispatch={dispatch} sizeId={sizeId} onSize={setSizeId} centred={centred} onCentred={setCentred} />
+        <>
+          {!phone && <div className="toolbar mode-bar">{tabs}</div>}
+          <KnitPage project={project} dispatch={dispatch} sizeId={sizeId} onSize={setSizeId} centred={centred} onCentred={setCentred} />
+        </>
       ) : (
         <DesignView
           state={state}
@@ -88,6 +92,7 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
           platform={platform}
           sizeId={sizeId}
           onSize={setSizeId}
+          tabs={tabs}
           bars={bars}
           mode={page}
           view={views[page]}

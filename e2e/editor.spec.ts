@@ -159,7 +159,11 @@ test('zooming in keeps painting on the stitch under the pointer', async ({ page 
   await goTo(page, '上色');
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '放大' }).click();
   await showAs(page, '成品預覽');
-  await page.getByTestId('chart-scroll').evaluate((el) => el.scrollTo(700 + el.clientWidth / 2, 900 + el.clientHeight / 2));
+  await page.getByTestId('chart-scroll').evaluate((el) => {
+    // The middle of the circle near the upper left corner of the window
+    const [w, c] = [el.getBoundingClientRect(), el.querySelector('.chart-space')!.getBoundingClientRect()];
+    el.scrollBy((c.left + c.right) / 2 - w.left - 60, (c.top + c.bottom) / 2 - w.top - 60);
+  });
   const isDark = async (x: number, y: number) => (await canvasPixel(page, x, y))[0] < 60;
   await expect.poll(() => isDark(60, 60)).toBe(true); // inside the circle
   await page.getByRole('button', { name: '畫筆' }).click();

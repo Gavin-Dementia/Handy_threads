@@ -42,3 +42,9 @@ test('tells a picture with its background removed from one with a soft edge', ()
   expect(isCutOut(picture(1))).toBe(false);
   expect(isCutOut(picture(30))).toBe(true);
 });
+
+test('shades nobody can tell apart are one colour, however many are asked for', () => {
+  const shades = [[208, 32, 64], [209, 32, 64], [208, 33, 65], [207, 31, 63]];
+  const image = { width: 4, height: 1, data: Uint8ClampedArray.from(shades.flatMap((s) => [...s, 255])) };
+  expect(extractPalette(image, 4)).toHaveLength(1);
+});

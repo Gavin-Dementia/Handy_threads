@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { at, createBlank, createProject, goTo, readRow, useTool } from './helpers';
+import { at, createBlank, createProject, goTo, readRow, showAs, useTool } from './helpers';
 
 const frame = (page: Page) => page.getByTestId('chart-scroll');
 /** Edges of the chart and the middle of the window it is seen through. */
@@ -244,6 +244,30 @@ test('with as many yarns as possible the line above the chart still shows everyt
   await expect(line.getByRole('button', { name: /作畫$/ })).toHaveCount(24);
   await expect(line.getByRole('button', { name: '擦掉' })).toBeInViewport({ ratio: 1 });
   await expect(line.getByLabel('左右對稱')).toBeInViewport({ ratio: 1 });
+});
+
+test('the chart touches the bars around it, with one line above it and the sizes at the far right', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await createProject(page);
+  const box = async (name: string) => (await page.getByRole('group', { name, exact: true }).boundingBox())!;
+  const chart = (await frame(page).boundingBox())!;
+  const tools = await box('工具');
+  expect(Math.abs(chart.x - tools.x - tools.width)).toBeLessThan(2);
+  expect(Math.abs(chart.x + chart.width - (await page.locator('.settings').boundingBox())!.x)).toBeLessThan(2);
+  expect(Math.abs(chart.y + chart.height - 800)).toBeLessThan(2);
+  const modes = await box('模式');
+  // Room for a single line between the modes and the chart
+  expect(chart.y - modes.y - modes.height).toBeLessThan(60);
+  const sizes = await box('尺寸');
+  expect(sizes.x + sizes.width).toBeGreaterThan(1260);
+  // Everything about the view is on the line of the modes, however the display button is worded
+  for (const view of ['格子', '成品預覽']) {
+    await showAs(page, view);
+    for (const name of ['上一步', '清除編輯', '置中所選', '放大']) {
+      const button = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+      expect(Math.abs(button.y + button.height / 2 - modes.y - modes.height / 2), name).toBeLessThan(6);
+    }
+  }
 });
 
 test('there is nothing under the chart, and choosing things does not move it', async ({ page }) => {

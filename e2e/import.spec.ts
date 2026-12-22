@@ -166,6 +166,16 @@ test('a picture without its background lies on light fabric instead of vanishing
   await expect.poll(() => shades(page, 'chart')).toEqual(both);
 });
 
+test('the width of the motif is under the picture, left of the colours and above the name', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openPicture(page);
+  const box = async (label: string) => (await page.getByLabel(label).boundingBox())!;
+  const [motif, colours, name] = [await box('圖案寬度（尺寸 S）'), await box('從圖片挑幾種線色'), await box('作品名稱')];
+  expect(motif.x + motif.width).toBeLessThanOrEqual(colours.x);
+  expect((await box('A 跟著尺寸變大變小')).y).toBeLessThan(motif.y);
+  expect(motif.y + motif.height).toBeLessThan(name.y);
+});
+
 test('what decides the colours is right under the preview', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openPicture(page);
