@@ -26,6 +26,8 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 
 `chart.ts` 的 `composeChart` 負責第 2 到 6 步。
 
+空白織圖（`source: 'blank'`）沒有圖片，第 1、2 步直接得到整張底色，其餘相同。
+
 ## 作品資料
 
 型別在 `src/core/types.ts`。
@@ -37,6 +39,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `stitches` | 同上；麻花只記最左邊那格 | 詢問後清掉 |
 | `highlights` | 同上 | 自動縮放 |
 
+- 上表是圖片作品的做法。空白織圖改大小時，由 `blank.ts` 把四種標記一起平移，只丟掉被切掉的部分。
 - 第 0 列在最上面，但顯示給使用者的第 1 行在最下面。
 - 作品檔是含圖片的單一 JSON。匯入時由 `projectFile.ts` 檢查。
 - 新增欄位時要在 `upgradeProject` 補預設值，舊作品才打得開。
@@ -46,6 +49,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | 檔案 | 內容 |
 |---|---|
 | `core/gauge.ts` | 針數、行數和 500 × 800 上限 |
+| `core/blank.ts` | 空白織圖改大小、改密度，並檢查會不會切掉內容 |
 | `core/layers.ts` | 畫上顏色、外形、針法和高亮 |
 | `core/cells.ts`、`core/clip.ts` | 直線、方形、圓形；複製、翻轉、貼上 |
 | `core/stitches.ts` | 針法清單和美式圖形 |
@@ -57,6 +61,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `ui/drawChart.ts` | 畫織圖；畫面、PNG 和列印共用 |
 | `ui/ChartCanvas.tsx` | 捲動、縮放和觸控 |
 | `ui/DesignView.tsx` | 設計畫面和工具 |
+| `ui/NewProject.tsx`、`ui/BlankForm.tsx` | 選擇從圖片或空白織圖開始 |
 | `ui/KnitPage.tsx` | 照著織 |
 | `ui/editorState.ts` | 復原、重做和確認 |
 | `ui/useAutosave.ts` | 自動儲存，並避免兩個分頁互相覆蓋 |

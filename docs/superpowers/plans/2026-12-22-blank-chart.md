@@ -1,5 +1,7 @@
 # 空白織圖 Implementation Plan
 
+> **歷史紀錄**：已照這份計畫完成，之後不再更新。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 不選圖片，輸入針數和行數就能開始畫；之後改大小時保留已經畫的。
