@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import type { CellPosition, PlacedStitch } from '../core/chart';
 import type { Design, Grid } from '../core/types';
 import type { Float } from '../core/yarn';
-import { cellAt, cellSize, drawChart, MARGIN, type View } from './drawChart';
+import { cellAt, cellSize, drawChart, hidesSymbols, MARGIN, type View } from './drawChart';
 
 export interface Brush {
   start(cell: CellPosition): void;
@@ -141,27 +141,32 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     else brush?.end();
   }
 
+  const tooSmall = frame.width > 0 && hidesSymbols(design, { zoom: stitch, view, symbols, stitches });
+
   return (
-    <div
-      ref={scroller}
-      className="chart-scroll"
-      data-testid="chart-scroll"
-      tabIndex={0}
-      aria-label="織圖"
-      onScroll={(e) => setScroll({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}
-    >
-      <div className="chart-space" style={{ width: total.width, height: total.height }}>
-        <canvas
-          ref={canvas}
-          data-testid="chart"
-          className={brush ? 'painting' : undefined}
-          style={{ width: Math.max(0, shown.width), height: Math.max(0, shown.height) }}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={up}
-        />
+    <>
+      <div
+        ref={scroller}
+        className="chart-scroll"
+        data-testid="chart-scroll"
+        tabIndex={0}
+        aria-label="織圖"
+        onScroll={(e) => setScroll({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}
+      >
+        <div className="chart-space" style={{ width: total.width, height: total.height }}>
+          <canvas
+            ref={canvas}
+            data-testid="chart"
+            className={brush ? 'painting' : undefined}
+            style={{ width: Math.max(0, shown.width), height: Math.max(0, shown.height) }}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+          />
+        </div>
       </div>
-    </div>
+      {tooSmall && <p className="hint" role="status">織圖太小，符號沒有畫出來。按「＋」放大就看得到。</p>}
+    </>
   );
 }

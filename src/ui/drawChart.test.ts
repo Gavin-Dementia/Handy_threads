@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { contrast } from '../core/contrast';
 import { makeDesign } from '../core/testing';
 import type { Design, Rgb } from '../core/types';
-import { cellAt, cellSize, drawChart, type DrawOptions } from './drawChart';
+import { cellAt, cellSize, drawChart, hidesSymbols, type DrawOptions } from './drawChart';
 
 /** Records what is painted. */
 function fakeContext() {
@@ -132,5 +132,61 @@ describe('symbol view colours', () => {
     expect(fills(run({ highlight }, { ...design, outline: 'picked' }))).toContain('rgb(255,200,0)');
     expect(fills(run({ highlight }, { ...design, outline: 'off' }))).not.toContain('rgb(255,200,0)');
     expect(fills(run({ highlight, view: 'grid' }, { ...design, outline: 'picked' }))).not.toContain('rgb(255,200,0)');
+  });
+});
+
+describe('a highlighted area within one yarn, in the grid view', () => {
+  const design = makeDesign({ outline: 'picked' });
+  /** Pieces of outline, as [x1, y1, x2, y2]; outlines have square ends. */
+  const outline = (picked: number[], g = grid) => {
+    const highlight = new Uint8Array(400);
+    for (const i of picked) highlight[i] = 1;
+    const { ctx, calls } = fakeContext();
+    drawChart(ctx, g, design, { zoom: 14, view: 'grid', symbols: false, highlight });
+    const last = calls.findLastIndex((c) => c.op === 'beginPath');
+    const path = calls.slice(last).filter((c) => c.op === 'moveTo' || c.op === 'lineTo').map((c) => c.args as number[]);
+    const pieces = [];
+    for (let i = 0; i < path.length; i += 2) pieces.push([...path[i], ...path[i + 1]]);
+    return { pieces, strokes: calls.filter((c) => c.op === 'stroke').length };
+  };
+  const plain = outline([]).strokes;
+
+  test('is outlined around the area, not between its stitches', () => {
+    // Row 5, columns 5 and 6; a stitch is 14 x 10
+    const { pieces } = outline([105, 106]);
+    expect(pieces).toHaveLength(6);
+    expect(pieces).toContainEqual([70, 50, 70, 60]);
+    expect(pieces).toContainEqual([98, 50, 98, 60]);
+    expect(pieces).not.toContainEqual([84, 50, 84, 60]);
+  });
+  test('is closed along the edge of the chart', () => {
+    expect(outline([0]).pieces).toHaveLength(4);
+    expect(outline([399]).pieces).toHaveLength(4);
+    expect(outline(Array.from({ length: 400 }, (_, i) => i)).pieces).toHaveLength(80);
+  });
+  test('ignores places without a stitch', () => {
+    expect(outline([105], { ...grid, cells: new Uint8Array(400).fill(255) }).strokes).toBe(plain);
+  });
+});
+
+describe('hidesSymbols', () => {
+  const stitches = [{ id: 'purl', row: 0, col: 0 }];
+  // A stitch is 1.4 times as wide as tall
+  const at = (height: number, o: Partial<DrawOptions> = {}, d = makeDesign()) =>
+    hidesSymbols(d, { zoom: height * 1.4, view: 'grid', symbols: false, ...o });
+  test('tells when stitch symbols are too small to draw', () => {
+    expect(at(4.9, { stitches })).toBe(true);
+    expect(at(5.1, { stitches })).toBe(false);
+    expect(at(4.9)).toBe(false);
+  });
+  test('leaves the actual view alone, which never shows stitch symbols', () => {
+    expect(at(4.9, { stitches, view: 'actual' })).toBe(false);
+  });
+  test('tells when yarn symbols are switched on but too small to draw', () => {
+    const d = makeDesign({ yarns: makeDesign().yarns.map((y) => ({ ...y, symbol: 'A' })) });
+    expect(at(5.9, { symbols: true }, d)).toBe(true);
+    expect(at(6.1, { symbols: true }, d)).toBe(false);
+    expect(at(5.9, {}, d)).toBe(false);
+    expect(at(5.9, { symbols: true })).toBe(false);
   });
 });

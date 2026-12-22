@@ -77,3 +77,15 @@ test('the shaping tools fit a phone', async ({ page }) => {
   await page.getByRole('button', { name: /左上二併針（k2tog）/ }).tap();
   await noSidewaysScroll(page);
 });
+
+test('says to zoom in when symbols are too small to draw', async ({ page }) => {
+  await createProject(page);
+  const hint = page.getByText('織圖太小，符號沒有畫出來。按「＋」放大就看得到。');
+  await expect(page.getByTestId('chart')).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  await page.getByLabel('線色符號').check();
+  await expect(hint).toBeVisible();
+  await noSidewaysScroll(page);
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '放大' }).tap();
+  await expect(hint).toHaveCount(0);
+});

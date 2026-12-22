@@ -48,6 +48,17 @@ export const PALE = 0.55;
 const THIN_LINE = 1.7;
 const THICK_LINE = 3.5;
 const css = (c: Rgb) => `rgb(${c.join()})`;
+/** Smallest stitch height, in pixels, at which symbols are drawn. */
+const MIN_STITCH_SYMBOL = 5;
+const MIN_YARN_SYMBOL = 6;
+
+/** Whether there are symbols to show that drawChart leaves out because the stitches are too small. */
+export function hidesSymbols(design: Design, { zoom, view, symbols, stitches = [] }: Pick<DrawOptions, 'zoom' | 'view' | 'symbols' | 'stitches'>): boolean {
+  const { height } = cellSize(design.gauge, zoom);
+  return (view !== 'actual' && stitches.length > 0 && height < MIN_STITCH_SYMBOL)
+    || (symbols && design.yarns.some((y) => y.symbol) && height < MIN_YARN_SYMBOL);
+}
+
 /** Smallest of 10, 20, 50, 100 whose labels do not collide. */
 const labelStep = (cell: number, needed: number) => [10, 20, 50].find((n) => n * cell >= needed) ?? 100;
 
@@ -105,14 +116,14 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
   }
 
   const covered = new Set<number>();
-  if (lined && h >= 5) {
+  if (lined && h >= MIN_STITCH_SYMBOL) {
     for (const s of stitches) {
       const width = stitchById(s.id)?.width ?? 1;
       for (let i = 0; i < width; i++) covered.add(s.row * cols + s.col + i);
     }
   }
 
-  if (symbols && h >= 6) {
+  if (symbols && h >= MIN_YARN_SYMBOL) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `${Math.floor(h * 0.75)}px sans-serif`;
@@ -190,9 +201,12 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
 
   if (lined && design.outline !== 'off') {
     const similar = design.yarns.map((a) => design.yarns.map((b) => areSimilar(a.color, b.color)));
+    // The symbol view fills picked parts instead, so there only colour changes need a line.
+    const picked = design.outline === 'picked' && !style ? highlight : null;
+    const isPicked = (i: number) => picked?.[i] === 1 && cells[i] !== NO_STITCH;
     const wanted = (i: number, j: number) => {
       const [a, b] = [cells[i], cells[j]];
-      if (a === b) return false;
+      if (a === b) return isPicked(i) !== isPicked(j);
       if (design.outline === 'picked') return !!highlight && (highlight[i] === 1 || highlight[j] === 1);
       return a !== NO_STITCH && b !== NO_STITCH && similar[a][b];
     };
@@ -207,6 +221,11 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
         const i = r * cols + c;
         if (c + 1 < cols && wanted(i, i + 1)) add(i, i + 1, X(c + 1), Y(r), X(c + 1), Y(r + 1));
         if (r + 1 < rows && wanted(i, i + cols)) add(i, i + cols, X(c), Y(r + 1), X(c + 1), Y(r + 1));
+        if (!isPicked(i)) continue;
+        if (c === 0) add(i, i, X(0), Y(r), X(0), Y(r + 1));
+        if (c === cols - 1) add(i, i, X(cols), Y(r), X(cols), Y(r + 1));
+        if (r === 0) add(i, i, X(c), Y(0), X(c + 1), Y(0));
+        if (r === rows - 1) add(i, i, X(c), Y(rows), X(c + 1), Y(rows));
       }
     }
     const width = Math.max(1.5, Math.min(4, h * 0.16));
