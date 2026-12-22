@@ -13,6 +13,27 @@ export interface Yarn {
   matchColor: Rgb | null;
   symbol: string; ballLengthM: number | null; ballsOwned: number | null;
 }
+/** 匯入的原圖；aspect 是高 ÷ 寬。只有重新轉換時會用到 */
+export interface Picture { dataUrl: string; aspect: number }
+/** 圖塊的一種大小。runs[row] = [數量, 線, 數量, 線…]，線為 -1 表示透明。分列存放，復原紀錄才能共用沒改的列 */
+export interface Version {
+  id: string;
+  sizeId: string | null;                               // 替哪個尺寸轉的；null 是自訂大小
+  cols: number; rows: number; runs: number[][];
+  edited: boolean;                                     // 轉換後改過格子
+}
+export interface Block { id: string; name: string; pictureId: string | null; versions: Version[] }
+/** 把一個版本放在一個尺寸的織片上。right、bottom 是距織片右緣、下緣幾格，可為負 */
+export interface Placement {
+  id: string; versionId: string; right: number; bottom: number;
+  mirrored: boolean; turns: 0 | 1 | 2 | 3;             // 先左右鏡像，再順時針轉幾個 90°
+  turned: { cols: number; rows: number } | null;       // 橫放時的針數和行數，旋轉當下決定
+}
+export interface BlockParts {
+  pictures: Record<string, Picture>;
+  blocks: Block[];
+  placements: Record<string, Placement[]>;             // size.id → 由後到前
+}
 export type MotifMode = 'scale' | 'fixed';             // A | B
 export interface Motif { baseSizeId: string; widthCm: number; topCm: number; offsetXCm: number }
 /** rows[row][col] = 線的索引；以圖案左上角為原點，可為負。分列存放，復原紀錄才能共用沒改的列 */
