@@ -1,0 +1,38 @@
+import { expect, type Page } from '@playwright/test';
+
+/** Draws a test picture in the browser. `script` receives (ctx, width, height). */
+export async function drawImage(page: Page, width: number, height: number, script: string, type = 'image/png') {
+  const base64 = await page.evaluate(
+    ([w, h, code, mime]) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w as number;
+      canvas.height = h as number;
+      new Function('ctx', 'w', 'h', code as string)(canvas.getContext('2d'), w, h);
+      return canvas.toDataURL(mime as string, 0.95).split(',')[1];
+    },
+    [width, height, script, type] as const,
+  );
+  return Buffer.from(base64, 'base64');
+}
+
+export const CIRCLE = `ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.fillStyle='#000';
+  ctx.beginPath();ctx.arc(w/2,h/2,w/2,0,7);ctx.fill();`;
+
+/** Adds an EXIF orientation tag to a JPEG, as phone cameras do. */
+export function withOrientation(jpeg: Buffer, orientation: number) {
+  const exif = Buffer.from([
+    0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8,
+    0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0,
+  ]);
+  return Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]);
+}
+
+export async function createProject(page: Page, image?: Buffer, name = '測試作品') {
+  await page.goto('/');
+  const buffer = image ?? (await drawImage(page, 200, 200, CIRCLE));
+  await page.getByRole('button', { name: '新作品' }).click();
+  await page.getByLabel('選擇圖片').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer });
+  await page.getByLabel('作品名稱').fill(name);
+  await page.getByRole('button', { name: '使用這張圖' }).click();
+  await expect(page.getByTestId('chart')).toBeVisible();
+}
