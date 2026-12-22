@@ -56,7 +56,7 @@ test('paints, fills, picks and undoes', async ({ page }) => {
   const before = await canvasPixel(page, 41, 41);
 
   await page.getByRole('button', { name: '畫筆' }).click();
-  await page.getByRole('button', { name: '用 線 2 作畫' }).click();
+  await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   await page.mouse.move(box.x + 20, box.y + 40);
   await page.mouse.down();
   await page.mouse.move(box.x + 60, box.y + 40, { steps: 3 });
@@ -72,10 +72,10 @@ test('paints, fills, picks and undoes', async ({ page }) => {
 
   await page.getByRole('button', { name: '取色' }).click();
   await page.mouse.click(box.x + 40, box.y + 120);
-  await expect(page.getByRole('button', { name: '用 線 1 作畫' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '用 線 A 作畫' })).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('button', { name: '填色' }).click();
-  await page.getByRole('button', { name: '用 線 2 作畫' }).click();
+  await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   await page.mouse.click(box.x + 10, box.y + 200);
   await expect.poll(() => canvasPixel(page, 10, 205)).not.toEqual(before);
 });
@@ -84,7 +84,7 @@ test('asks before a new gauge discards manual stitches', async ({ page }) => {
   await createProject(page);
   const box = (await page.getByTestId('chart').boundingBox())!;
   await page.getByRole('button', { name: '畫筆' }).click();
-  await page.getByRole('button', { name: '用 線 2 作畫' }).click();
+  await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   await page.mouse.click(box.x + 40, box.y + 40);
   const edited = await motifStitches(page);
 
@@ -141,7 +141,7 @@ test('zooming in keeps painting on the stitch under the pointer', async ({ page 
   const isDark = async (x: number, y: number) => (await canvasPixel(page, x, y))[0] < 60;
   await expect.poll(() => isDark(60, 60)).toBe(true); // inside the circle
   await page.getByRole('button', { name: '畫筆' }).click();
-  await page.getByRole('button', { name: '用 線 1 作畫' }).click();
+  await page.getByRole('button', { name: '用 線 A 作畫' }).click();
   const box = (await page.getByTestId('chart').boundingBox())!;
   await page.mouse.click(box.x + 60, box.y + 60);
   await expect.poll(() => isDark(60, 60)).toBe(false);

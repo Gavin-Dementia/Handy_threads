@@ -9,6 +9,8 @@ export function useAutosave(project: Project, store: ProjectStore): { status: Sa
   const [status, setStatus] = useState<SaveStatus>('saved');
   const opened = useRef(project);
   const unsaved = useRef<Project | null>(null);
+  const lastProgress = useRef(project.progress);
+  const lastDesign = useRef(project.design);
 
   const flush = useCallback(() => {
     const next = unsaved.current;
@@ -24,9 +26,14 @@ export function useAutosave(project: Project, store: ProjectStore): { status: Sa
   }, [store]);
 
   useEffect(() => {
+    const rowOnly = project.design === lastDesign.current && project.progress !== lastProgress.current;
+    lastDesign.current = project.design;
+    lastProgress.current = project.progress;
     if (project === opened.current) return;
     unsaved.current = project;
     setStatus('saving');
+    // Losing count of rows is worse than an extra write, so rows do not wait.
+    if (rowOnly) return flush();
     const timer = setTimeout(flush, DELAY_MS);
     return () => clearTimeout(timer);
   }, [project, flush]);

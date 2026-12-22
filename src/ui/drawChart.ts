@@ -132,7 +132,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     const everyRow = labelStep(h, 16);
     for (let n = everyCol; n <= cols; n += everyCol) {
       const x = (cols - n + 0.5) * w - vp.x;
-      if (x >= 0 && x <= right) ctx.fillText(String(n), x, bottom + margin / 2);
+      if (x >= 0 && x <= right) ctx.fillText(String(n), Math.max(x, 10), bottom + margin / 2);
     }
     for (let n = everyRow; n <= rows; n += everyRow) {
       const y = (rows - n + 0.5) * h - vp.y;

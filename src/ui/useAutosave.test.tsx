@@ -35,6 +35,15 @@ test('saves the latest version once, 500 ms after the last change', async () => 
   expect((save.mock.calls[0][0] as { updatedAt: string }).updatedAt).not.toBe(makeProject().updatedAt);
   expect(result.current.status).toBe('saved');
 });
+test('saves a knitted row at once', () => {
+  const { save, rerender } = setup();
+  const project = makeProject();
+  rerender({ project });
+  save.mockClear();
+  rerender({ project: { ...project, progress: { s: 1 } } });
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.calls[0][0]).toMatchObject({ progress: { s: 1 } });
+});
 test('reports a failed save', async () => {
   const { rerender, result } = setup(vi.fn(async () => { throw new Error('full'); }));
   rerender({ project: makeProject({ name: 'a' }) });

@@ -98,3 +98,19 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
   .chart-scroll { height: 55dvh; }
   .zoom { margin-left: 0; }
 }
+
+.pages { margin: 0; }
+.pages button { border-radius: 0 !important; border-width: 0 0 1px; }
+.on-knit { height: 100dvh; display: flex; flex-direction: column; }
+.knit { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px; width: 100%; max-width: 900px; margin: 0 auto; }
+.knit .chart-scroll { flex: 1; height: auto; min-height: 80px; }
+.row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.row-head h2 { margin: 0; font-size: 21px; }
+.runs { max-height: 22dvh; overflow-y: auto; font-size: 19px; line-height: 1.7; margin: 4px 0; }
+.runs span { display: inline-block; }
+.runs b { font-size: 1.15em; }
+.runs i { display: inline-block; width: 15px; height: 15px; margin-right: 4px; border: 1px solid var(--ink); vertical-align: -2px; }
+.row-actions { display: grid; grid-template-columns: 92px auto 1fr; gap: 8px; align-items: end; padding-bottom: env(safe-area-inset-bottom); }
+.row-actions .field { margin: 0; }
+.row-actions .next { min-height: 64px; font-size: 22px; font-weight: 700; }
+@media (max-width: 759px) { .top { gap: 8px; padding: 4px 12px; font-size: 14px; } .top h1 { font-size: 17px; } }

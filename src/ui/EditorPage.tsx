@@ -8,6 +8,7 @@ import { downloadProject } from './download';
 import { editorReducer, initialState, type EditorAction, type EditorState } from './editorState';
 import { TextField, toHex } from './fields';
 import { ImageImport } from './ImageImport';
+import { KnitPage } from './KnitPage';
 import { SettingsPanel } from './SettingsPanel';
 import { useAutosave } from './useAutosave';
 import { useChart, useImage } from './useChart';
@@ -23,11 +24,12 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   const { status } = useAutosave(project, platform.store);
   const { image, failed } = useImage(project.design.imageDataUrl);
   const [chosenSize, setSizeId] = useState(project.design.sizes[0].id);
+  const [page, setPage] = useState<'design' | 'knit'>(() => (matchMedia('(max-width: 759px)').matches ? 'knit' : 'design'));
   // The chosen size may have been deleted or undone away.
   const sizeId = project.design.sizes.some((s) => s.id === chosenSize) ? chosenSize : project.design.sizes[0].id;
 
   return (
-    <div className="editor">
+    <div className={`editor on-${page}`}>
       <header className="top">
         <a href="#">← 作品</a>
         <h1>{project.name}</h1>
@@ -36,11 +38,17 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
           {status === 'failed' ? '立即匯出作品檔' : '匯出作品檔'}
         </button>
       </header>
+      <div className="segmented pages" role="group" aria-label="頁面">
+        <button aria-pressed={page === 'design'} onClick={() => setPage('design')}>設計</button>
+        <button aria-pressed={page === 'knit'} onClick={() => setPage('knit')}>照著織</button>
+      </div>
       {status === 'failed' && (
         <p role="alert" className="error banner">瀏覽器沒有存下最新的修改，可能是空間不足。請立即匯出作品檔，以免遺失。</p>
       )}
       {failed && <p role="alert" className="error banner">這件作品的圖片無法讀取。</p>}
-      {image ? (
+      {image && page === 'knit' ? (
+        <KnitPage project={project} dispatch={dispatch} image={image} sizeId={sizeId} onSize={setSizeId} />
+      ) : image ? (
         <DesignView
           state={state}
           dispatch={dispatch}

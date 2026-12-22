@@ -44,7 +44,7 @@ export function toRgba(bitmap: ImageBitmap): RgbaImage {
 export function yarnsFromImage(image: RgbaImage, count: number): Yarn[] {
   return extractPalette(image, count).map((color, i) => ({
     id: newId(),
-    name: `線 ${i + 1}`,
+    name: `線 ${String.fromCharCode(65 + i)}`,
     color,
     matchColor: color,
     symbol: SYMBOLS[i],

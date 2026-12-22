@@ -74,10 +74,11 @@ export function YarnPanel({ design, image, grid, sizeName, otherShortages = [], 
             disabled={yarns.length >= MAX_YARNS}
             onClick={() => {
               const color: [number, number, number] = [200, 60, 60];
+              const nextName = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((l) => `線 ${l}`).find((n) => !yarns.some((y) => y.name === n))!;
               const symbol = SYMBOLS.find((s) => !yarns.some((y) => y.symbol === s)) ?? '';
               onChange({
                 ...design,
-                yarns: [...yarns, { id: newId(), name: `線 ${yarns.length + 1}`, color, matchColor: color, symbol, ballLengthM: null, ballsOwned: null }],
+                yarns: [...yarns, { id: newId(), name: nextName, color, matchColor: color, symbol, ballLengthM: null, ballsOwned: null }],
               });
             }}
           >
