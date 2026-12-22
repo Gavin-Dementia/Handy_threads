@@ -97,9 +97,9 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .toolbar .segmented { margin: 0; }
 .zoom { display: flex; gap: 4px; margin-left: auto; }
 .swatches { display: flex; flex-wrap: wrap; gap: 4px; }
-.swatches button { width: 44px; padding: 0; }
-.swatches button[aria-pressed=true] { border: 4px solid var(--ink); outline: 2px solid var(--bg); outline-offset: -6px; }
-.chart-scroll { height: calc(100dvh - 330px); min-height: 320px; overflow: auto; background: var(--panel); margin-bottom: 8px; }
+.swatches .swatch { width: 44px; padding: 0; }
+.swatches .swatch[aria-pressed=true] { border: 4px solid var(--ink); outline: 2px solid var(--bg); outline-offset: -6px; }
+.chart-scroll { height: calc(100dvh - 330px); min-height: 320px; overflow: auto; scrollbar-gutter: stable; background: var(--panel); margin-bottom: 8px; }
 .chart-space { margin: 0 auto; }
 .chart-space canvas { display: block; position: sticky; left: 0; top: 0; }
 .chart-space canvas.painting { cursor: crosshair; touch-action: none; }
@@ -135,3 +135,14 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
   .print-view ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; }
   .print-view i { display: inline-block; width: 14px; height: 14px; border: 1px solid #000; }
 }
+
+.tools { flex-wrap: wrap; margin-bottom: 8px; }
+.tools button { flex: 1 0 70px; border-radius: 0 !important; padding: 8px 4px; }
+.stitch-icon { height: 26px; width: auto; flex: none; overflow: visible; stroke-linecap: round; stroke-linejoin: round; }
+.stitch-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; margin-bottom: 12px; }
+.stitch-list button { justify-content: flex-start; gap: 10px; text-align: left; padding: 6px 10px; font-size: 14px; line-height: 1.3; }
+.stitch-list small { display: block; opacity: .75; }
+.stitch-help { list-style: none; margin: 0 0 6px; padding: 0; font-size: 14px; max-height: 12dvh; overflow-y: auto; }
+.shaping { margin: 2px 0; font-weight: 700; }
+.stitch-list.cable button { flex-direction: column; align-items: flex-start; gap: 4px; }
+button, canvas { -webkit-user-select: none; user-select: none; }

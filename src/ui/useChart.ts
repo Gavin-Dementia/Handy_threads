@@ -26,5 +26,6 @@ export function useChart(design: Design, image: RgbaImage, sizeId: string) {
   ]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` covers every input
   const motif = useMemo(() => rasterizeMotif(design, image, sizeId), [image, key]);
-  return useMemo(() => composeChart(design, motif, sizeId), [design, motif, sizeId]);
+  const chart = useMemo(() => composeChart(design, motif, sizeId), [design, motif, sizeId]);
+  return { ...chart, motif };
 }

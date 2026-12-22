@@ -1,3 +1,5 @@
+import { MAX_YARN_COUNT } from './grid';
+import { stitchById } from './stitches';
 import type { Design, Project } from './types';
 import { validateDesign } from './validate';
 
@@ -21,6 +23,22 @@ const isProgress = (v: unknown) => isObject(v) && Object.values(v).every(isCount
 const isColor = (v: unknown) =>
   Array.isArray(v) && v.length === 3 && v.every((c) => isCount(c) && c <= 255);
 
+const isLayers = (value: unknown, isMark: (v: unknown) => boolean) =>
+  isObject(value) && Object.values(value).every((layer) =>
+    isObject(layer) && isCount(layer.cols) && isCount(layer.rows) && isObject(layer.marks) &&
+    Object.entries(layer.marks).every(([r, row]) =>
+      /^\d+$/.test(r) && isObject(row) && Object.entries(row).every(([c, mark]) => /^\d+$/.test(c) && isMark(mark))));
+
+/** Adds what older versions of the app did not store yet. */
+export function upgradeProject(project: Project): Project {
+  const upgrade = (design: Design): Design => ({ ...design, shapes: design.shapes ?? {}, stitches: design.stitches ?? {} });
+  return {
+    ...project,
+    design: upgrade(project.design),
+    previousDesign: project.previousDesign && upgrade(project.previousDesign),
+  };
+}
+
 function isDesign(value: unknown): value is Design {
   if (!isObject(value)) return false;
   const { gauge, sizes, motif, yarns, edits } = value;
@@ -38,7 +56,7 @@ function isDesign(value: unknown): value is Design {
     (value.mode === 'scale' || value.mode === 'fixed') &&
     sizes.some((s) => s.id === motif.baseSizeId) &&
     isPositive(motif.widthCm) && isNumber(motif.topCm) && isNumber(motif.offsetXCm) &&
-    yarns.length <= 256 &&
+    yarns.length <= MAX_YARN_COUNT &&
     yarns.every((y) =>
       isObject(y) && isString(y.id) && isString(y.name) && isString(y.symbol) &&
       isColor(y.color) && (y.matchColor === null || isColor(y.matchColor)) &&
@@ -53,6 +71,8 @@ function isDesign(value: unknown): value is Design {
       isObject(layer) && isCount(layer.motifCols) && isCount(layer.motifRows) && isObject(layer.rows) &&
       Object.entries(layer.rows).every(([r, row]) =>
         isPosition(r) && isObject(row) && Object.entries(row).every(([c, yarn]) => isPosition(c) && isYarnIndex(yarn)))) &&
+    isLayers(value.shapes, (v) => v === 1) &&
+    isLayers(value.stitches, (v) => isString(v) && stitchById(v) !== undefined) &&
     validateDesign(value as unknown as Design) === null
   );
 }
@@ -69,6 +89,11 @@ export function parseProject(text: string): ParseResult {
   if (value.formatVersion !== 1) {
     return { ok: false, reason: isNumber(value.formatVersion) ? 'unsupported-version' : 'invalid' };
   }
+  if (!isObject(value.design) || (value.previousDesign !== null && !isObject(value.previousDesign))) {
+    return { ok: false, reason: 'invalid' };
+  }
+  value = upgradeProject(value as unknown as Project);
+  if (!isObject(value)) return { ok: false, reason: 'invalid' };
   const valid =
     isString(value.id) && value.id !== '' && isString(value.name) && isString(value.updatedAt) &&
     isDesign(value.design) &&

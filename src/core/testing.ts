@@ -25,6 +25,8 @@ export function makeDesign(overrides: Partial<Design> = {}): Design {
     stitchLengthCm: null,
     construction: 'flat',
     edits: {},
+    shapes: {},
+    stitches: {},
     ...overrides,
   };
 }

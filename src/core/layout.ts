@@ -37,7 +37,7 @@ export function layoutMotif(design: Design, sizeId: string): Layout {
     motifRows,
     originCol,
     originRow,
-    oddMargin: (cols - motifCols) % 2 !== 0,
+    oddMargin: (cols - motifCols) % 2 !== 0 && stitches(motif.offsetXCm) === 0,
     overflow:
       originCol < 0 || originRow < 0 || originCol + motifCols > cols || originRow + motifRows > rows,
   };

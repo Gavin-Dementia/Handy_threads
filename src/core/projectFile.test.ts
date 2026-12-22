@@ -19,6 +19,12 @@ test('a project survives a round trip', () => {
   expect(parseProject(serializeProject(full()))).toEqual({ ok: true, project: full() });
 });
 
+test('files made before shapes and stitches existed still open', () => {
+  const old = JSON.parse(serializeProject(full()));
+  for (const d of [old.design, old.previousDesign]) { delete d.shapes; delete d.stitches; }
+  expect(parseProject(JSON.stringify(old))).toEqual({ ok: true, project: full() });
+});
+
 test('a yarn that is not matched yet is allowed', () => {
   const p = full();
   p.design.yarns[1] = { ...p.design.yarns[1], matchColor: null };
@@ -47,6 +53,8 @@ describe('parseProject rejects', () => {
     ['a broken previous version', (p) => { p.previousDesign.yarns = []; }],
     ['a non-numeric progress', (p) => { p.progress.s = 'x'; }],
     ['a non-numeric earlier progress', (p) => { p.previousProgress = { s: 'x' }; }],
+    ['an unknown stitch', (p) => { p.design.stitches = { s: { cols: 80, rows: 112, marks: { 0: { 0: 'nope' } } } }; }],
+    ['a broken shape', (p) => { p.design.shapes = { s: { cols: 80, rows: 112, marks: { 0: { x: 1 } } } }; }],
     ['a missing name', (p) => { delete p.name; }],
   ])('%s', (_, change) => {
     expect(damaged(change)).toEqual({ ok: false, reason: 'invalid' });

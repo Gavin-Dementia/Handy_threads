@@ -1,3 +1,6 @@
+import type { CellPosition, PlacedStitch } from '../core/chart';
+import { NO_STITCH } from '../core/grid';
+import { stitchById } from '../core/stitches';
 import type { Design, Gauge, Grid, Rgb } from '../core/types';
 import type { Float } from '../core/yarn';
 
@@ -14,6 +17,9 @@ export interface DrawOptions {
   /** Counted from 1 at the bottom. */
   currentRow?: number;
   floats?: Float[];
+  stitches?: PlacedStitch[];
+  /** Two opposite corners. */
+  selection?: [CellPosition, CellPosition];
   /** Visible part of the chart; everything when omitted. */
   viewport?: Viewport;
 }
@@ -28,13 +34,15 @@ export function cellAt(x: number, y: number, grid: Grid, cell: CellSize): { col:
   return col >= 0 && col < grid.cols && row >= 0 && row < grid.rows ? { col, row } : null;
 }
 
+/** Marks places without a stitch. */
+const MISSING = '#9aa0a6';
 const css = (c: Rgb) => `rgb(${c.join()})`;
 const isLight = ([r, g, b]: Rgb) => 0.299 * r + 0.587 * g + 0.114 * b > 140;
 /** Smallest of 10, 20, 50, 100 whose labels do not collide. */
 const labelStep = (cell: number, needed: number) => [10, 20, 50].find((n) => n * cell >= needed) ?? 100;
 
 export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Design, options: DrawOptions): void {
-  const { view, symbols, currentRow, floats = [], zoom } = options;
+  const { view, symbols, currentRow, floats = [], stitches = [], selection, zoom } = options;
   const { cols, rows, cells } = grid;
   const { width: w, height: h } = cellSize(design.gauge, zoom);
   const margin = view === 'grid' ? MARGIN : 0;
@@ -55,9 +63,22 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
       const yarn = cells[r * cols + c];
       let end = c + 1;
       while (end < c1 && cells[r * cols + end] === yarn) end++;
-      ctx.fillStyle = colors[yarn];
-      ctx.fillRect(X(c), Y(r), X(end) - X(c), Y(r + 1) - Y(r));
+      if (yarn !== NO_STITCH) {
+        ctx.fillStyle = colors[yarn];
+        ctx.fillRect(X(c), Y(r), X(end) - X(c), Y(r + 1) - Y(r));
+      } else if (view === 'grid') {
+        ctx.fillStyle = MISSING;
+        ctx.fillRect(X(c), Y(r), X(end) - X(c), Y(r + 1) - Y(r));
+      }
       c = end;
+    }
+  }
+
+  const covered = new Set<number>();
+  if (view === 'grid' && h >= 5) {
+    for (const s of stitches) {
+      const width = stitchById(s.id)?.width ?? 1;
+      for (let i = 0; i < width; i++) covered.add(s.row * cols + s.col + i);
     }
   }
 
@@ -68,7 +89,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     for (let r = r0; r < r1; r++) {
       for (let c = c0; c < c1; c++) {
         const yarn = cells[r * cols + c];
-        if (!design.yarns[yarn].symbol) continue;
+        if (yarn === NO_STITCH || covered.has(r * cols + c) || !design.yarns[yarn].symbol) continue;
         ctx.fillStyle = inks[yarn];
         ctx.fillText(design.yarns[yarn].symbol, (c + 0.5) * w - vp.x, (r + 0.5) * h - vp.y);
       }
@@ -91,6 +112,39 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     };
     if (h >= 4) lines(1, 'rgba(110,110,110,.45)', 1);
     lines(10, 'rgba(60,60,60,.9)', 1.5);
+  }
+
+  if (covered.size > 0) {
+    for (const s of stitches) {
+      const stitch = stitchById(s.id);
+      if (!stitch || s.row < r0 || s.row >= r1 || s.col >= c1 || s.col + stitch.width <= c0) continue;
+      const ink = inks[cells[s.row * cols + s.col]];
+      ctx.fillStyle = ink;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = Math.max(1, h * 0.09);
+      // The outline is stretched to the stitch; the pen is not, so lines stay even.
+      const place = new DOMMatrix([w / 100, 0, 0, h / 100, s.col * w - vp.x, s.row * h - vp.y]);
+      for (const p of stitch.paths) {
+        const path = new Path2D();
+        path.addPath(new Path2D(p.d), place);
+        if (p.fill) ctx.fill(path);
+        if (p.stroke) ctx.stroke(path);
+      }
+    }
+  }
+
+  if (selection) {
+    const [a, b] = selection;
+    const x = X(Math.min(a.col, b.col));
+    const y = Y(Math.min(a.row, b.row));
+    const right = X(Math.max(a.col, b.col) + 1);
+    const bottom = Y(Math.max(a.row, b.row) + 1);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#000';
+    ctx.strokeRect(x, y, right - x, bottom - y);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffd400';
+    ctx.strokeRect(x, y, right - x, bottom - y);
   }
 
   if (floats.length > 0) {

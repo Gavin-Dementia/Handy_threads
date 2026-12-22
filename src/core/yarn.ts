@@ -1,3 +1,4 @@
+import { NO_STITCH } from './grid';
 import type { Design, Grid } from './types';
 
 const ROUGH_STITCH_FACTOR = 3;
@@ -25,6 +26,10 @@ function* floats(grid: Grid): Generator<Float> {
     const lastUse = new Map<number, number>();
     for (let col = 0; col < grid.cols; col++) {
       const yarnIndex = grid.cells[row * grid.cols + col];
+      if (yarnIndex === NO_STITCH) {
+        lastUse.clear(); // separate pieces are knitted with separate yarn
+        continue;
+      }
       const last = lastUse.get(yarnIndex);
       if (last !== undefined && col - last > 1) yield { row, startCol: last + 1, endCol: col - 1, yarnIndex };
       lastUse.set(yarnIndex, col);
@@ -43,7 +48,7 @@ export function estimateYarn(grid: Grid, design: Design): YarnEstimate[] {
   const perStitch = design.stitchLengthCm ?? stitchWidthCm(design) * ROUGH_STITCH_FACTOR;
   const stitches = design.yarns.map(() => 0);
   const carriedCm = design.yarns.map(() => 0);
-  for (const c of grid.cells) stitches[c]++;
+  for (const c of grid.cells) if (c !== NO_STITCH) stitches[c]++;
   if (design.technique === 'stranded') {
     for (const f of floats(grid)) carriedCm[f.yarnIndex] += floatCm(f, design);
   }

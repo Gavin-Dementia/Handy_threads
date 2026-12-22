@@ -1,10 +1,24 @@
+import { gridSize } from './gauge';
+import { NO_STITCH } from './grid';
 import { editKey, layoutMotif, type Layout } from './layout';
 import { rasterize, removeIsolated } from './rasterize';
+import { stitchById } from './stitches';
 import type { Design, EditLayer, Grid, RgbaImage } from './types';
 
 export interface CellPosition {
   col: number;
   row: number;
+}
+
+export interface PlacedStitch extends CellPosition {
+  id: string;
+}
+
+export interface Chart {
+  grid: Grid;
+  layout: Layout;
+  /** Ordered by row, then column. */
+  stitches: PlacedStitch[];
 }
 
 /** The automatic conversion of the picture alone. Costly, so callers may cache it. */
@@ -17,8 +31,8 @@ export function rasterizeMotif(design: Design, image: RgbaImage, sizeId: string)
   return design.removeIsolated ? removeIsolated(motif) : motif;
 }
 
-/** Places the motif on the fabric and applies manual edits. */
-export function composeChart(design: Design, motif: Grid, sizeId: string): { grid: Grid; layout: Layout } {
+/** Places the motif on the fabric, then applies manual edits, the fabric shape and stitch symbols. */
+export function composeChart(design: Design, motif: Grid, sizeId: string): Chart {
   const layout = layoutMotif(design, sizeId);
   const { cols, rows, originCol, originRow } = layout;
   const cells = new Uint8Array(cols * rows).fill(design.backgroundIndex);
@@ -34,7 +48,24 @@ export function composeChart(design: Design, motif: Grid, sizeId: string): { gri
       for (const c in row) put(originCol + Number(c), originRow + Number(r), row[c]);
     }
   }
-  return { grid: { cols, rows, cells }, layout };
+  const shape = design.shapes[sizeId];
+  if (shape && shape.cols === cols && shape.rows === rows) {
+    for (const [r, row] of Object.entries(shape.marks)) {
+      for (const c in row) put(Number(c), Number(r), NO_STITCH);
+    }
+  }
+  const stitches: PlacedStitch[] = [];
+  const symbols = design.stitches[sizeId];
+  if (symbols && symbols.cols === cols && symbols.rows === rows) {
+    for (const [r, marks] of Object.entries(symbols.marks)) {
+      for (const [c, id] of Object.entries(marks)) {
+        const start = Number(r) * cols + Number(c);
+        const covered = cells.subarray(start, start + (stitchById(id)?.width ?? 1));
+        if (!covered.includes(NO_STITCH)) stitches.push({ col: Number(c), row: Number(r), id });
+      }
+    }
+  }
+  return { grid: { cols, rows, cells }, layout, stitches };
 }
 
 export function buildChart(design: Design, image: RgbaImage, sizeId: string) {
@@ -87,7 +118,7 @@ export function staleEditKeys(before: Design, after: Design): string[] {
   const known = new Set(before.yarns.map((y) => y.id));
   const newPicture = before.imageDataUrl !== after.imageDataUrl;
   const newPalette = !after.yarns.some((y) => known.has(y.id));
-  return Object.entries(after.edits)
+  const edits = Object.entries(after.edits)
     .filter(([key, layer]) => {
       if (Object.keys(layer.rows).length === 0) return false;
       if (newPicture || newPalette) return true;
@@ -97,10 +128,23 @@ export function staleEditKeys(before: Design, after: Design): string[] {
       return !matches(layer, layoutMotif({ ...after, mode: shared ? 'fixed' : 'scale' }, sizeId));
     })
     .map(([key]) => key);
+  const stitches = after.sizes.flatMap((size) => {
+    const layer = after.stitches[size.id];
+    if (!layer || Object.keys(layer.marks).length === 0) return [];
+    const { cols, rows } = gridSize(size, after.gauge);
+    return layer.cols === cols && layer.rows === rows ? [] : [STITCH_KEY + size.id];
+  });
+  return [...edits, ...stitches];
 }
 
+const STITCH_KEY = 'stitch:';
+
 export function dropEdits(design: Design, keys: string[]): Design {
-  return { ...design, edits: Object.fromEntries(Object.entries(design.edits).filter(([k]) => !keys.includes(k))) };
+  return {
+    ...design,
+    edits: Object.fromEntries(Object.entries(design.edits).filter(([k]) => !keys.includes(k))),
+    stitches: Object.fromEntries(Object.entries(design.stitches).filter(([k]) => !keys.includes(STITCH_KEY + k))),
+  };
 }
 
 export function removeYarn(design: Design, index: number): Design {

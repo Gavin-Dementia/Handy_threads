@@ -66,3 +66,14 @@ test('a row with many colour changes wraps instead of being cut off', async ({ p
   const { scroll, client } = await runs.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
   expect(scroll).toBeLessThanOrEqual(client);
 });
+
+test('the shaping tools fit a phone', async ({ page }) => {
+  await createProject(page);
+  await page.getByRole('button', { name: '設計', exact: true }).tap();
+  await page.getByRole('button', { name: /針法符號/ }).tap();
+  await noSidewaysScroll(page);
+  const name = page.getByRole('button', { name: /2\/2 右上交叉針（下層上針）/ }).locator('span');
+  expect((await name.boundingBox())!.width).toBeGreaterThan(100);
+  await page.getByRole('button', { name: /左上二併針（k2tog）/ }).tap();
+  await noSidewaysScroll(page);
+});

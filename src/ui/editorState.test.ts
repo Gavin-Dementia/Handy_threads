@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { setCells } from '../core/chart';
+import { applyInk } from '../core/layers';
 import { makeDesign, makeProject } from '../core/testing';
 import type { Design } from '../core/types';
 import { editorReducer, initialState, type EditorState } from './editorState';
@@ -108,4 +109,12 @@ test('a design that could not be reopened from a file is refused', () => {
   expect(refused.project).toBe(s.project);
   expect(refused.refused).toBe(true);
   expect(apply(refused, { ...s.project.design, maxFloatCm: 3 }).refused).toBe(false);
+});
+
+test('a neckline is stretched to the new stitch count without a question', () => {
+  const d = applyInk(makeDesign(), 's', Array.from({ length: 80 }, (_, col) => ({ col, row: 0 })), { kind: 'none' });
+  const s = start(d);
+  const next = apply(s, { ...d, gauge: { stitchesPer10cm: 10, rowsPer10cm: 28 } });
+  expect(next.pending).toBeNull();
+  expect(Object.keys(next.project.design.shapes.s.marks['0'])).toHaveLength(40);
 });

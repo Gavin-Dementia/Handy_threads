@@ -53,3 +53,10 @@ describe('findLongFloats', () => {
     expect(findLongFloats(g, makeDesign())).toEqual([]);
   });
 });
+
+test('missing stitches use no yarn and carry no floats', () => {
+  const g = row(0, 255, 255, 255, 255, 255, 255, 0);
+  expect(estimateYarn(g, makeDesign())[0].stitches).toBe(2);
+  expect(estimateYarn(g, makeDesign())[0].lengthM).toBeCloseTo((2 * 1.5 * 1.1) / 100);
+  expect(findLongFloats(g, makeDesign())).toEqual([]);
+});

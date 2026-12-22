@@ -15,6 +15,8 @@ export type MotifMode = 'scale' | 'fixed';             // A | B
 export interface Motif { baseSizeId: string; widthCm: number; topCm: number; offsetXCm: number }
 /** rows[row][col] = 線的索引；以圖案左上角為原點，可為負。分列存放，復原紀錄才能共用沒改的列 */
 export interface EditLayer { motifCols: number; motifRows: number; rows: Record<string, Record<string, number>> }
+/** marks[row][col]，以整張織圖左上角為原點；cols、rows 是畫的當時的針數和行數 */
+export interface SizeLayer<T> { cols: number; rows: number; marks: Record<string, Record<string, T>> }
 export interface Design {
   imageDataUrl: string; imageAspect: number;           // 裁切後的高 ÷ 寬
   gauge: Gauge; sizes: Size[]; mode: MotifMode; motif: Motif;
@@ -23,6 +25,8 @@ export interface Design {
   stitchLengthCm: number | null;                       // null 表示粗估
   construction: 'flat' | 'round';
   edits: Record<string, EditLayer>;                    // key：A 用 size.id，B 用 "shared"
+  shapes: Record<string, SizeLayer<1>>;                // size.id → 沒有針的格子
+  stitches: Record<string, SizeLayer<string>>;         // size.id → 針法符號；麻花只記最左格
 }
 export interface Project {
   formatVersion: 1; id: string; name: string; updatedAt: string;

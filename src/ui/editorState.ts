@@ -1,5 +1,6 @@
 import { dropEdits, staleEditKeys } from '../core/chart';
 import { gridSize } from '../core/gauge';
+import { fitShapes } from '../core/layers';
 import { clampProgress, setProgress } from '../core/rows';
 import type { Design, Project } from '../core/types';
 import { validateDesign } from '../core/validate';
@@ -82,11 +83,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const staleKeys = staleEditKeys(project.design, action.design);
       return staleKeys.length > 0
         ? { ...state, refused: false, pending: { design: action.design, staleKeys } }
-        : commit(state, { ...project, design: action.design });
+        : commit(state, { ...project, design: fitShapes(action.design) });
     }
     case 'confirmPending':
       return pending
-        ? commit(state, { ...keepCurrent(project), design: dropEdits(pending.design, pending.staleKeys) })
+        ? commit(state, { ...keepCurrent(project), design: fitShapes(dropEdits(pending.design, pending.staleKeys)) })
         : state;
     case 'cancelPending':
       return { ...state, pending: null };

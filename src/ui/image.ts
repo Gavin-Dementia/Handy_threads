@@ -78,6 +78,8 @@ export function newProject(name: string, imageDataUrl: string, image: RgbaImage)
       stitchLengthCm: null,
       construction: 'flat',
       edits: {},
+      shapes: {},
+      stitches: {},
     },
     previousDesign: null,
     previousProgress: {},

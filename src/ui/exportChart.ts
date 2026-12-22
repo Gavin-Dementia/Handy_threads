@@ -1,4 +1,5 @@
-import type { Design, Gauge, Grid } from '../core/types';
+import type { Chart } from '../core/chart';
+import type { Design, Gauge } from '../core/types';
 import { cellSize, drawChart, MARGIN } from './drawChart';
 
 const MAX_SIDE = 8000;
@@ -17,13 +18,13 @@ export function pngZoom({ cols, rows }: { cols: number; rows: number }, gauge: G
   return Math.min(PREFERRED_STITCH, Math.floor(Math.min(bySide, byArea) * 100) / 100);
 }
 
-export function chartToPng(grid: Grid, design: Design, symbols: boolean): Promise<Blob> {
+export function chartToPng({ grid, stitches }: Pick<Chart, 'grid' | 'stitches'>, design: Design, symbols: boolean): Promise<Blob> {
   const zoom = pngZoom(grid, design.gauge);
   const cell = cellSize(design.gauge, zoom);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(grid.cols * cell.width) + MARGIN;
   canvas.height = Math.round(grid.rows * cell.height) + MARGIN;
-  drawChart(canvas.getContext('2d')!, grid, design, { zoom, view: 'grid', symbols });
+  drawChart(canvas.getContext('2d')!, grid, design, { zoom, view: 'grid', symbols, stitches });
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('PNG export failed'))), 'image/png');
   });

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { upgradeProject } from '../core/projectFile';
 import type { Project } from '../core/types';
 import type { Platform } from '../platform/types';
 import { EditorPage } from './EditorPage';
@@ -48,7 +49,7 @@ function OpenProject({ id, platform }: { id: string; platform: Platform }) {
   useEffect(() => {
     let current = true;
     platform.store.load(id).then(
-      (p) => current && setProject(p),
+      (p) => current && setProject(p && upgradeProject(p)),
       () => current && setProject(null),
     );
     return () => { current = false; };

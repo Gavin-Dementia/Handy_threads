@@ -3,7 +3,9 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useReducer, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { applyInk } from '../core/layers';
 import { makeDesign, makeProject } from '../core/testing';
+import type { Design } from '../core/types';
 import { editorReducer, initialState } from './editorState';
 import { KnitPage } from './KnitPage';
 
@@ -16,8 +18,8 @@ const white = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255,
 // Motif: 10 cm = 20 stitches wide, centred on 80, and reaching the bottom edge
 const design = makeDesign({ motif: { baseSizeId: 's', widthCm: 10, topCm: 30, offsetXCm: 0 } });
 
-function Harness({ progress = {} }: { progress?: Record<string, number> }) {
-  const [state, dispatch] = useReducer(editorReducer, makeProject({ design, progress }), initialState);
+function Harness({ progress = {}, use = design }: { progress?: Record<string, number>; use?: Design }) {
+  const [state, dispatch] = useReducer(editorReducer, makeProject({ design: use, progress }), initialState);
   const [sizeId, setSizeId] = useState('s');
   return <KnitPage project={state.project} dispatch={dispatch} image={white} sizeId={sizeId} onSize={setSizeId} />;
 }
@@ -71,4 +73,20 @@ test('every size keeps its own row', async () => {
   await next();
   await userEvent.click(screen.getByRole('button', { name: '尺寸 S' }));
   expect(screen.getByRole('heading')).toHaveTextContent('第 11 行');
+});
+
+test('tells how the fabric is shaped in this row', () => {
+  // Row 2 is chart row 110: one stitch gone on each side, and a gap in the middle
+  let d = applyInk(design, 's', [{ col: 0, row: 110 }], { kind: 'none' }, { mirror: true });
+  d = applyInk(d, 's', Array.from({ length: 20 }, (_, i) => ({ col: 30 + i, row: 110 })), { kind: 'none' });
+  render(<Harness use={d} progress={{ s: 1 }} />);
+  expect(screen.getByTestId('shaping')).toHaveTextContent('這行 58 針：圖左減 1 針、圖右減 1 針、中間收 20 針，分成 2 片');
+  expect(screen.getByTestId('runs')).toHaveTextContent('灰 29、空隙 20、灰 29');
+});
+test('names stitches, explains them, and warns about wrong-side rows', () => {
+  const d = applyInk(design, 's', [{ col: 0, row: 110 }], { kind: 'stitch', id: 'k2tog' });
+  render(<Harness use={d} progress={{ s: 1 }} />);
+  expect(screen.getByTestId('runs')).toHaveTextContent('灰 左上二併針 1、灰 29');
+  expect(screen.getByText(/2 針一起織下針/)).toBeInTheDocument();
+  expect(screen.getByText(/反面行/)).toBeInTheDocument();
 });

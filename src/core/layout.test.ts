@@ -21,6 +21,10 @@ describe('layoutMotif', () => {
     expect(layoutMotif(d, 's')).toMatchObject({ cols: 81, originCol: 16, oddMargin: true });
     expect(at('scale', 's').oddMargin).toBe(false);
   });
+  test('a deliberate offset is not reported as an odd margin', () => {
+    const d = makeDesign({ sizes: [{ id: 's', name: 'S', widthCm: 40.5, heightCm: 40 }], motif: { baseSizeId: 's', widthCm: 24, topCm: 8, offsetXCm: 5 } });
+    expect(layoutMotif(d, 's').oddMargin).toBe(false);
+  });
   test('moves sideways by the offset', () => {
     expect(layoutMotif(withMotif(24, { offsetXCm: -2 }), 's').originCol).toBe(12);
   });

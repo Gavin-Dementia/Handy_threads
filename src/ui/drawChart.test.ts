@@ -64,3 +64,11 @@ describe('drawChart', () => {
     expect(part.length).toBeLessThan(all.length / 10);
   });
 });
+
+test('missing stitches are never painted in a yarn colour', () => {
+  const cells = new Uint8Array(400).fill(255);
+  expect(paint({ view: 'actual' }, { ...grid, cells }).filter((c) => c.op === 'fillRect')).toEqual([]);
+  const fills = paint({ view: 'grid', viewport: undefined }, { ...grid, cells }).filter((c) => c.op === 'fillRect').map((c) => c.fill);
+  expect(fills).not.toContain('rgb(128,128,128)');
+  expect(fills).not.toContain(undefined);
+});

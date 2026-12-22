@@ -1,27 +1,32 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { gridSize } from '../core/gauge';
-import type { Grid, Project, Size } from '../core/types';
+import type { Chart } from '../core/chart';
+import { stitchById } from '../core/stitches';
+import type { Project, Size } from '../core/types';
 import { estimateYarn } from '../core/yarn';
 import { chartToPng } from './exportChart';
 import { toHex } from './fields';
+import { StitchIcon } from './StitchPicker';
 
 interface Props {
   project: Project;
   size: Size;
-  grid: Grid;
+  chart: Chart;
   onDone(failed: boolean): void;
 }
 
 /** Only visible on paper. Opens the print dialog as soon as the chart is ready. */
-export function PrintView({ project, size, grid, onDone }: Props) {
+export function PrintView({ project, size, chart, onDone }: Props) {
+  const { grid } = chart;
+  const used = [...new Set(chart.stitches.map((s) => s.id))].map((id) => stitchById(id)!);
   const { design } = project;
   const [url, setUrl] = useState('');
 
   useEffect(() => {
     let made = '';
     let current = true;
-    chartToPng(grid, design, true).then(
+    chartToPng(chart, design, true).then(
       (blob) => {
         if (!current) return;
         made = URL.createObjectURL(blob);
@@ -61,6 +66,14 @@ export function PrintView({ project, size, grid, onDone }: Props) {
           );
         })}
       </ul>
+      {used.length > 0 && (
+        <>
+          <ul>
+            {used.map((s) => <li key={s.id}><StitchIcon stitch={s} /> {s.name}（{s.abbr}）：{s.hint}</li>)}
+          </ul>
+          <p>符號來源：Craft Yarn Council，www.YarnStandards.com</p>
+        </>
+      )}
       {url && <img src={url} alt="織圖" onLoad={() => window.print()} />}
     </div>,
     document.body,

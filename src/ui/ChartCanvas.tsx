@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import type { CellPosition } from '../core/chart';
+import type { CellPosition, PlacedStitch } from '../core/chart';
 import type { Design, Grid } from '../core/types';
 import type { Float } from '../core/yarn';
 import { cellAt, cellSize, drawChart, MARGIN } from './drawChart';
@@ -22,13 +22,15 @@ interface Props {
   fit?: 'all' | 'width';
   currentRow?: number;
   floats?: Float[];
+  stitches?: PlacedStitch[];
+  selection?: [CellPosition, CellPosition];
   /** When present, one finger paints and two fingers move and zoom. */
   brush?: Brush;
 }
 
 export const MAX_STITCH_PX = 48;
 
-export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, floats, brush }: Props) {
+export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, floats, stitches, selection, brush }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
@@ -81,7 +83,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     const ctx = el.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawChart(ctx, grid, design, {
-      zoom: stitch, view, symbols, currentRow, floats,
+      zoom: stitch, view, symbols, currentRow, floats, stitches, selection,
       viewport: { x: scroll.x, y: scroll.y, width: shown.width, height: shown.height },
     });
   });
