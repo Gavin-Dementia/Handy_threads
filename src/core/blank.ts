@@ -8,12 +8,12 @@ const withCounts = (size: Size, cols: number, rows: number, gauge: Gauge): Size 
 
 type Marks<T> = Record<string, Record<string, T>>;
 
-/** Moves marks right and down; those that end up left of or above the chart are dropped. */
+/** Moves marks right and down; those left of or above the chart, before or after, are dropped. */
 function shift<T>(marks: Marks<T>, right: number, down: number): Marks<T> {
   const moved: Marks<T> = {};
   for (const [r, row] of Object.entries(marks)) {
-    if (Number(r) + down < 0) continue;
-    const kept = Object.entries(row).flatMap(([c, mark]) => (Number(c) + right < 0 ? [] : [[Number(c) + right, mark] as const]));
+    if (Number(r) < 0 || Number(r) + down < 0) continue;
+    const kept = Object.entries(row).flatMap(([c, mark]) => (Number(c) < 0 || Number(c) + right < 0 ? [] : [[Number(c) + right, mark] as const]));
     if (kept.length > 0) moved[Number(r) + down] = Object.fromEntries(kept);
   }
   return moved;
@@ -62,9 +62,10 @@ export function cutsDrawing(before: Design, after: Design): boolean {
     if (!next) return false;
     const old = gridSize(size, before.gauge);
     const now = gridSize(next, after.gauge);
+    if (now.rows >= old.rows && now.cols >= old.cols) return false;
     const isCut = <T>(marks: Marks<T> = {}, counts: (mark: T) => boolean = () => true) =>
       Object.entries(marks).some(([r, row]) => Object.entries(row).some(([c, mark]) =>
-        (Number(r) < old.rows - now.rows || Number(c) < old.cols - now.cols) && counts(mark)));
+        Number(r) >= 0 && Number(c) >= 0 && (Number(r) < old.rows - now.rows || Number(c) < old.cols - now.cols) && counts(mark)));
     return isCut(before.edits[size.id]?.rows, (yarn) => yarn !== before.backgroundIndex)
       || isCut(before.shapes[size.id]?.marks)
       || isCut(before.stitches[size.id]?.marks);

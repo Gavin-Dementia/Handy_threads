@@ -70,11 +70,17 @@ const keepCurrent = (project: Project): Project => ({
   ...project, previousDesign: project.design, previousProgress: project.progress,
 });
 
-/** Rows knitted since then are kept, unless the change itself altered that size's row count. */
+/**
+ * Rows knitted since then are kept, unless the change itself altered that size's row count.
+ * Rows of a blank chart keep their numbers, so there only finished rows that were cut off come back.
+ */
 function travel(project: Project, to: Snapshot): Project {
   const progress = { ...project.progress };
   for (const [id, done] of Object.entries(to.progress)) {
-    if (rowsOf(project.design, id) !== rowsOf(to.design, id)) progress[id] = done;
+    const rows = rowsOf(project.design, id);
+    if (rows === rowsOf(to.design, id)) continue;
+    if (project.design.source === 'blank' && rows !== null && !(progress[id] === rows && done > rows)) continue;
+    progress[id] = done;
   }
   return { ...project, design: to.design, progress: fitProgress(progress, to.design) };
 }

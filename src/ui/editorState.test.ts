@@ -150,6 +150,23 @@ describe('resizing a blank chart', () => {
     expect(cut.project.previousDesign).toEqual(s.project.design);
     expect(editorReducer(cut, { type: 'undo' }).project.design).toEqual(s.project.design);
   });
+  const knit = (s: EditorState, completed: number) => editorReducer(s, { type: 'setProgress', sizeId: 's', completed });
+  const progress = (s: EditorState) => s.project.progress.s;
+  test('undo keeps rows knitted after resizing', () => {
+    const s = knit(resize(start(painted(), { s: 5 }), 40, 50), 30);
+    const undone = editorReducer(s, { type: 'undo' });
+    expect(progress(undone)).toBe(30);
+    expect(progress(editorReducer(undone, { type: 'redo' }))).toBe(30);
+  });
+  test('restoring the previous version keeps rows knitted after cutting', () => {
+    const cut = editorReducer(resize(start(painted(), { s: 5 }), 40, 35), { type: 'confirmPending' });
+    expect(progress(editorReducer(knit(cut, 28), { type: 'restorePrevious' }))).toBe(28);
+  });
+  test('undo brings back finished rows that were cut off', () => {
+    const s = resize(start(makeBlankDesign(), { s: 35 }), 40, 30);
+    expect(progress(s)).toBe(30);
+    expect(progress(editorReducer(s, { type: 'undo' }))).toBe(35);
+  });
   test('keeps the row counter when rows are added', () => {
     expect(resize(start(painted(), { s: 12 }), 40, 50).project.progress).toEqual({ s: 12 });
   });

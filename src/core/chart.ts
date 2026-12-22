@@ -92,10 +92,15 @@ export function setCells(design: Design, sizeId: string, cells: CellPosition[], 
   const old = design.edits[key];
   const oldRows = old && matches(old, layout) ? old.rows : {};
   const changed: EditLayer['rows'] = {};
+  const blank = design.source === 'blank';
   for (const { col, row } of cells) {
+    // A picture may hang over the fabric; a blank chart has nothing outside it.
+    if (blank && (col < 0 || col >= layout.cols || row < 0 || row >= layout.rows)) continue;
     const r = row - layout.originRow;
     changed[r] ??= { ...oldRows[r] };
-    changed[r][col - layout.originCol] = yarnIndex;
+    // Without a picture underneath, background is simply the absence of a mark.
+    if (blank && yarnIndex === design.backgroundIndex) delete changed[r][col - layout.originCol];
+    else changed[r][col - layout.originCol] = yarnIndex;
   }
   const layer: EditLayer = {
     motifCols: layout.motifCols, motifRows: layout.motifRows, rows: { ...oldRows, ...changed },
@@ -174,7 +179,9 @@ export function removeYarn(design: Design, index: number): Design {
         {
           ...layer,
           rows: Object.fromEntries(Object.entries(layer.rows).map(([r, row]) => [
-            r, Object.fromEntries(Object.entries(row).map(([c, yarn]) => [c, remap(yarn)])),
+            r, Object.fromEntries(Object.entries(row)
+              .filter(([, yarn]) => design.source !== 'blank' || yarn !== index)
+              .map(([c, yarn]) => [c, remap(yarn)])),
           ])),
         },
       ]),

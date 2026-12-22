@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { cutsDrawing, resizeBlank, setBlankGauge } from './blank';
 import { buildChart } from './chart';
+import { copyArea, pasteClip } from './clip';
 import { gridSize } from './gauge';
 import { NO_STITCH } from './grid';
 import { applyInk, toggleHighlight, type Ink } from './layers';
@@ -84,5 +85,31 @@ describe('cutsDrawing', () => {
     const d = corner({ kind: 'none' });
     d.sizes.push({ ...d.sizes[0], id: 'm', name: 'M' });
     expect(cutsDrawing(d, { ...d, sizes: [d.sizes[1]] })).toBe(false);
+  });
+});
+
+describe('a paste hanging over the top left corner', () => {
+  const block = () => {
+    const d = applyInk(makeBlankDesign(), 's', [at(20, 20), at(21, 20), at(20, 21), at(21, 21)], { kind: 'yarn', index: 1 });
+    return copyArea(chart(d).grid, at(20, 20), at(21, 21));
+  };
+  const pasted = () => pasteClip(makeBlankDesign(), 's', block(), at(-1, -1));
+  const painted = (d: Design) => chart(d).grid.cells.reduce((n, yarn) => n + yarn, 0);
+
+  test('keeps only what is on the chart', () => {
+    expect(painted(pasted())).toBe(1);
+    expect(painted(resizeBlank(pasted(), 's', 45, 45))).toBe(1);
+  });
+  test('is no reason to ask about later changes', () => {
+    const d = pasted();
+    expect(cutsDrawing(d, applyInk(d, 's', [at(9, 9)], { kind: 'yarn', index: 1 }))).toBe(false);
+    expect(cutsDrawing(d, resizeBlank(d, 's', 41, 41))).toBe(false);
+    expect(cutsDrawing(d, resizeBlank(d, 's', 39, 40))).toBe(true);
+  });
+  test('is harmless in a file that already has marks outside', () => {
+    const d = makeBlankDesign(40, 40, { edits: { s: { motifCols: 40, motifRows: 40, rows: { '-1': { 5: 1 }, 5: { '-1': 1 } } } } });
+    expect(cutsDrawing(d, { ...d, outline: 'similar' })).toBe(false);
+    expect(cutsDrawing(d, resizeBlank(d, 's', 39, 39))).toBe(false);
+    expect(painted(resizeBlank(d, 's', 45, 45))).toBe(0);
   });
 });

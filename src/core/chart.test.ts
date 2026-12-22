@@ -146,6 +146,17 @@ describe('a blank chart', () => {
     expect(new Set(grid.cells)).toEqual(new Set([0]));
     expect(layout).toMatchObject({ motifCols: 41, motifRows: 30, originCol: 0, originRow: 0, oddMargin: false, overflow: false });
   });
+  test('painting with the background yarn erases, so a new background leaves no patches', () => {
+    let d = setCells(makeBlankDesign(), 's', [{ col: 3, row: 4 }, { col: 4, row: 4 }], 1);
+    d = setCells(d, 's', [{ col: 3, row: 4 }, { col: 9, row: 9 }], 0);
+    const { cells } = buildChart({ ...d, backgroundIndex: 1 }, white, 's').grid;
+    expect(new Set(cells)).toEqual(new Set([1]));
+  });
+  test('deleting a yarn turns its stitches into plain background', () => {
+    const yarns = [...makeDesign().yarns, makeYarn('紅', [200, 0, 0])];
+    const d = removeYarn(setCells(makeBlankDesign(40, 40, { yarns }), 's', [{ col: 3, row: 4 }], 2), 2);
+    expect(new Set(buildChart({ ...d, backgroundIndex: 1 }, white, 's').grid.cells)).toEqual(new Set([1]));
+  });
   test('can be painted', () => {
     const d = setCells(makeBlankDesign(), 's', [{ col: 3, row: 4 }], 1);
     expect(buildChart(d, white, 's').grid.cells[4 * 40 + 3]).toBe(1);
