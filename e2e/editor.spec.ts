@@ -159,7 +159,7 @@ test('zooming in keeps painting on the stitch under the pointer', async ({ page 
   await goTo(page, '上色');
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '放大' }).click();
   await showAs(page, '成品預覽');
-  await page.getByTestId('chart-scroll').evaluate((el) => el.scrollTo(700, 900));
+  await page.getByTestId('chart-scroll').evaluate((el) => el.scrollTo(700 + el.clientWidth / 2, 900 + el.clientHeight / 2));
   const isDark = async (x: number, y: number) => (await canvasPixel(page, x, y))[0] < 60;
   await expect.poll(() => isDark(60, 60)).toBe(true); // inside the circle
   await page.getByRole('button', { name: '畫筆' }).click();
@@ -181,7 +181,7 @@ test('a very fast stroke is painted to its end', async ({ page }) => {
     const fire = (type: string, dx: number) => el.dispatchEvent(new PointerEvent(type, {
       bubbles: true, pointerId: 1, button: 0, clientX: x + dx, clientY: y,
     }));
-    (el as HTMLElement).setPointerCapture = () => {};
+    HTMLElement.prototype.setPointerCapture = () => {}; // these fingers do not exist
     fire('pointerdown', 10);
     fire('pointermove', 100);
     fire('pointerup', 100);
@@ -200,7 +200,7 @@ test('pinching with the fill tool does not fill', async ({ page }) => {
     const fire = (type: string, id: number, x: number) => el.dispatchEvent(new PointerEvent(type, {
       bubbles: true, pointerId: id, pointerType: 'touch', button: 0, clientX: box.left + x, clientY: box.top + 20,
     }));
-    (el as HTMLElement).setPointerCapture = () => {};
+    HTMLElement.prototype.setPointerCapture = () => {}; // these fingers do not exist
     fire('pointerdown', 1, 20);
     fire('pointerdown', 2, 80);
     fire('pointermove', 2, 120);

@@ -466,7 +466,7 @@ test.describe('on a phone', () => {
       const fire = (type: string, dx: number) => el.dispatchEvent(new PointerEvent(type, {
         bubbles: true, pointerId: 5, pointerType: 'touch', button: 0, clientX: x + dx, clientY: y,
       }));
-      (el as HTMLElement).setPointerCapture = () => {};
+      HTMLElement.prototype.setPointerCapture = () => {}; // these fingers do not exist
       fire('pointerdown', 0);
       fire('pointermove', -30);
       fire('pointerup', -30);

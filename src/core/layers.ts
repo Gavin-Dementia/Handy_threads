@@ -1,4 +1,6 @@
+import type { Layer } from './area';
 import { setCells, surfaceSize, type CellPosition } from './chart';
+import { findVersion } from './blocks';
 import { TRANSPARENT } from './grid';
 import { stitchById, WIDEST_STITCH } from './stitches';
 import type { Design, SizeLayer } from './types';
@@ -147,6 +149,15 @@ export function copyShapeToAll(design: Design, fromId: string): Design {
     return [id, id === fromId ? from : resample(from, cols, rows)];
   }));
   return { ...design, shapes };
+}
+
+const ERASERS: Record<Layer, Ink> = { color: { kind: 'erase' }, stitch: { kind: 'clearStitch' }, shape: { kind: 'restore' } };
+
+/** Takes away what one layer holds on these cells, or returns the same design when there is nothing. */
+export function eraseArea(design: Design, id: string, layer: Layer, cells: CellPosition[]): Design {
+  const next = applyInk(design, id, cells, ERASERS[layer]);
+  const held = (d: Design) => JSON.stringify([findVersion(d.blocks, id)?.version.runs, d[DRAWN[layer]][id]?.marks ?? {}]);
+  return held(next) === held(design) ? design : next;
 }
 
 const DRAWN = { picture: 'placements', color: 'paint', stitch: 'stitches', shape: 'shapes' } as const;

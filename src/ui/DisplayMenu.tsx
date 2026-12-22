@@ -39,12 +39,13 @@ export function DisplayMenu({ view, onView, yarns, onYarns, outline, onOutline, 
   useEffect(() => {
     if (!open) return;
     const press = (e: PointerEvent) => { if (!root.current!.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } };
     addEventListener('pointerdown', press);
-    addEventListener('keydown', key);
+    // Before the page hears it, which would also let go of the selection
+    addEventListener('keydown', key, true);
     return () => {
       removeEventListener('pointerdown', press);
-      removeEventListener('keydown', key);
+      removeEventListener('keydown', key, true);
     };
   }, [open]);
 

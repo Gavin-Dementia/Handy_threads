@@ -43,6 +43,7 @@ test('designing works on a phone, including painting with a finger', async ({ pa
   const before = await count.textContent();
   await page.getByRole('button', { name: '畫筆' }).tap();
   await page.getByRole('button', { name: '用 線 B 作畫' }).tap();
+  await page.getByTestId('chart-scroll').scrollIntoViewIfNeeded();
   const box = (await page.getByTestId('chart').boundingBox())!;
   await page.touchscreen.tap(box.x + 20, box.y + 20);
   await expect(count).not.toHaveText(before!);

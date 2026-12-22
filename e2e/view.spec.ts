@@ -49,7 +49,7 @@ for (const deviceScaleFactor of [1, 1.25, 1.5]) {
         const gaps = await page.getByTestId('chart').evaluate((el) => {
           const c = el as HTMLCanvasElement;
           const ctx = c.getContext('2d')!;
-          /** Distances between the beginnings of lines, along white knitting near the edge. */
+          /** Distances between the beginnings of lines, along white knitting near the edge. The window may cut the first one. */
           const along = (vertical: boolean) => {
             const length = Math.round((vertical ? c.height : c.width) - 40 * devicePixelRatio);
             // Try a few places; the one with the fewest dark pixels lies between two lines.
@@ -59,7 +59,7 @@ for (const deviceScaleFactor of [1, 1.25, 1.5]) {
               const px = vertical ? ctx.getImageData(at, 0, 1, length).data : ctx.getImageData(0, at, length, 1).data;
               const line = Array.from({ length }, (_, i) => px[i * 4] < 250);
               const dark = line.filter(Boolean).length;
-              if (dark < least) [least, best] = [dark, line.flatMap((on, i) => (on && !line[i - 1] ? [i] : []))];
+              if (dark < least) [least, best] = [dark, line.flatMap((on, i) => (on && i > 0 && !line[i - 1] ? [i] : []))];
             }
             return [...new Set(best.slice(1).map((v, i) => v - best[i]))];
           };
@@ -227,5 +227,8 @@ test('each remaining tool does what its name says', async ({ page }) => {
   await zoomIn(page);
   await zoomIn(page);
   await page.getByRole('button', { name: '符合畫面' }).click();
-  await expect.poll(() => page.getByTestId('chart-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+  await expect.poll(() => page.getByTestId('chart-scroll').evaluate((el) => {
+    const [w, c] = [el.getBoundingClientRect(), el.querySelector('.chart-space')!.getBoundingClientRect()];
+    return c.left >= w.left && c.top >= w.top && c.right <= w.left + el.clientWidth && c.bottom <= w.top + el.clientHeight;
+  })).toBe(true);
 });

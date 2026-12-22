@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { buildChart } from './chart';
 import { NO_STITCH, TRANSPARENT } from './grid';
-import { applyInk, clearLayer, copyShapeToAll, startOver, toggleHighlight, type Ink } from './layers';
+import { applyInk, clearLayer, copyShapeToAll, eraseArea, startOver, toggleHighlight, type Ink } from './layers';
 import { makeDesign } from './testing';
 import type { Design } from './types';
 
@@ -139,5 +139,34 @@ describe('clearing', () => {
     const after = startOver(d);
     expect(after).toEqual({ ...d, placements: {}, paint: {}, stitches: {}, shapes: {}, highlights: {} });
     expect(startOver(after)).toBe(after);
+  });
+});
+
+describe('eraseArea', () => {
+  const area = [c(1, 1), c(2, 1), c(3, 1)];
+  test('takes away what one layer holds there and leaves the others', () => {
+    let d = applyInk(makeDesign(), 's', [c(2, 1), c(9, 9)], stitch('purl'));
+    d = applyInk(d, 's', [c(3, 1)], none);
+    d = applyInk(d, 's', [c(1, 1)], { kind: 'yarn', index: 1 });
+    const stitches = eraseArea(d, 's', 'stitch', area);
+    expect(chart(stitches).stitches).toHaveLength(1);
+    expect(stitches.shapes).toBe(d.shapes);
+    expect(cell(eraseArea(d, 's', 'shape', area), 3, 1)).not.toBe(NO_STITCH);
+    expect(eraseArea(d, 's', 'color', area).paint.s.marks).toEqual({});
+  });
+  test('returns the same design when nothing is there', () => {
+    const d = makeDesign();
+    const drawn = applyInk(d, 's', [c(9, 9)], stitch('purl'));
+    for (const layer of ['color', 'stitch', 'shape'] as const) {
+      expect(eraseArea(d, 's', layer, area)).toBe(d);
+      expect(eraseArea(drawn, 's', layer, area)).toBe(drawn);
+    }
+  });
+  test('makes a part of a block see-through', () => {
+    const d = makeDesign();
+    const id = d.blocks[0].versions[0].id;
+    const erased = eraseArea(d, id, 'color', area);
+    expect(cell(erased, 2, 1, id)).toBe(TRANSPARENT);
+    expect(eraseArea(erased, id, 'color', area)).toBe(erased);
   });
 });

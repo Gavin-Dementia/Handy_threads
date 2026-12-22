@@ -5,7 +5,7 @@ import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Clip, type Dire
 import { buildChart, floodCells, surfaceSize, type CellPosition } from '../core/chart';
 import { findClashes } from '../core/colorClash';
 import { NO_STITCH, TRANSPARENT } from '../core/grid';
-import { applyInk, clearHighlight, clearLayer, copyShapeToAll, startOver, toggleHighlight, type Ink } from '../core/layers';
+import { applyInk, clearHighlight, clearLayer, copyShapeToAll, eraseArea, startOver, toggleHighlight, type Ink } from '../core/layers';
 import {
   copyPlacement, detachPlacement, movePlacement, removePlacement, saveArea, stackPlacement, sticksOut, timesPlaced, turnShown, updatePlacement,
 } from '../core/placing';
@@ -26,6 +26,7 @@ import { importPicture, loadImage } from './image';
 import { ImageImport } from './ImageImport';
 import { LAYERS, TOOLS, type Mode, type Tool, type Workspace } from './modes';
 import { PrintView } from './PrintView';
+import type { Sidebars } from './sidebars';
 import { StitchIcon, StitchPicker } from './StitchPicker';
 import { SymbolPanel } from './SymbolPanel';
 import { SymbolStyleBar } from './SymbolStyleBar';
@@ -47,6 +48,13 @@ const NOTHING_THERE: Record<Layer, string> = {
   stitch: '這個範圍沒有完整的針法符號。',
   shape: '這個範圍沒有去掉的針。',
 };
+const NOTHING_TO_DELETE: Record<Layer, string> = {
+  color: '這個範圍沒有在「上色」畫過的顏色。圖塊的顏色要到「圖片」模式用「編輯圖塊」修改。',
+  stitch: '這個範圍沒有可以刪除的針法符號。',
+  shape: '這個範圍沒有去掉的針。',
+};
+/** Where keys belong to the text being typed. */
+const TYPING = 'input:not([type=checkbox], [type=radio], [type=color], [type=file]), textarea';
 const QUESTIONS: Record<Question, { title: string; text: string; yes: string }> = {
   cut: { title: '會切掉畫過的部分', text: '改小後，上方或左邊有畫過的部分會被切掉。目前的版本會保留，之後可以還原。', yes: '切掉' },
   reconvert: { title: '手動修改會被蓋掉', text: '這個圖塊修改過。重新轉換會照原圖重做，修改的格子會被蓋掉。目前的版本會保留，之後可以還原。', yes: '重新轉換' },
@@ -63,12 +71,13 @@ interface Props {
   platform: Platform;
   sizeId: string;
   onSize(id: string): void;
+  bars: Sidebars;
   mode: Mode;
   view: View;
   onView(view: View): void;
 }
 
-export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, view, onView }: Props) {
+export function DesignView({ state, dispatch, platform, sizeId, onSize, bars, mode, view, onView }: Props) {
   const { project, past, future, pending, refused } = state;
   const { design } = project;
   const fabric = useChart(design, sizeId);
@@ -86,6 +95,8 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
   const [symbols, setSymbols] = useState(false);
   const [showFloats, setShowFloats] = useState(false);
   const [zoom, setZoom] = useState(1);
+  /** What the canvas was last asked to bring to the middle. */
+  const [goal, setGoal] = useState<{ cell?: CellPosition } | null>(null);
   const [chosenTool, setTool] = useState<Tool>('move');
   const tool = TOOLS[workspace].some(([id]) => id === chosenTool) ? chosenTool : 'move';
   const layer = LAYERS[workspace];
@@ -304,17 +315,45 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
     setArea(null);
   }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).matches('input, select')) return;
-      const key = e.key.toLowerCase();
+  /** Lets go of everything in hand and goes back to selecting. */
+  function release() {
+    grabbed.current = null;
+    track([]);
+    setChosenId(null);
+    chooseTool(workspace === 'picture' ? 'block' : 'select');
+  }
+  function deleteSelected() {
+    if (chosen) return apply(removePlacement(design, sizeId, chosen.id));
+    if (!area) return;
+    if (!layer) return setNote('框選的範圍只能另存成圖塊。要刪除圖塊，先用「選圖塊」點選它。');
+    const next = eraseArea(design, chartId, layer, rectCells(...area, true));
+    setNote(next === design ? NOTHING_TO_DELETE[layer] : null);
+    if (next !== design) apply(next);
+  }
+  const selection: Area | undefined = (tool === 'select' || tool === 'frame') && !floating
+    ? (path.length > 0 ? [path[0], path.at(-1)!] : area ?? undefined) : chosen ? frameOf(chosen.id) : undefined;
+
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e) => {
+    const target = e.target as HTMLElement;
+    if (e.defaultPrevented || e.isComposing || target.matches(TYPING)) return;
+    const key = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
       if (key !== 'z' && key !== 'y') return;
       e.preventDefault();
       dispatch({ type: key === 'y' || e.shiftKey ? 'redo' : 'undo' });
-    };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, [dispatch]);
+    } else if (key === 'escape') {
+      if (pending) dispatch({ type: 'cancelPending' });
+      else release();
+    } else if ((key === 'delete' || key === 'backspace') && !pending && !importing && path.length === 0 && !e.repeat) {
+      deleteSelected();
+    }
+  };
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => onKey.current(e);
+    addEventListener('keydown', listen);
+    return () => removeEventListener('keydown', listen);
+  }, []);
 
   const otherShortages = useMemo(() => {
     if (!design.yarns.some((y) => y.ballLengthM !== null && y.ballsOwned !== null)) return [];
@@ -356,7 +395,12 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
   const update = (change: Parameters<typeof updatePlacement>[3]) => apply(updatePlacement(design, sizeId, chosen!.id, change));
 
   return (
-    <div className="design">
+    <div className={`design${bars.left ? '' : ' no-left'}${bars.right ? '' : ' no-right'}`}>
+      <div className="segmented tools" role="group" aria-label="工具">
+        {TOOLS[workspace].map(([id, label]) => (
+          <button key={id} aria-pressed={tool === id} onClick={() => chooseTool(id)}>{label}</button>
+        ))}
+      </div>
       <main className="stage">
         {pending && (
           <section className="panel ask" role="alertdialog" aria-label={QUESTIONS[pending.reason].title}>
@@ -421,25 +465,22 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
           </DisplayMenu>
           <div className="zoom">
             <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
-            <button onClick={() => setZoom(1)}>符合畫面</button>
+            <button
+              disabled={!selection} title="把選到的圖塊或範圍移到畫面中間"
+              onClick={() => { const [a, b] = selection!; setGoal({ cell: { col: (a.col + b.col) / 2, row: (a.row + b.row) / 2 } }); }}
+            >
+              置中所選
+            </button>
+            <button onClick={() => { setZoom(1); setGoal({}); }}>符合畫面</button>
             <button aria-label="放大" onClick={() => changeZoom(zoom * 1.4)}>＋</button>
           </div>
         </div>
 
-        <div className="workspace">
-          <div className="segmented tools" role="group" aria-label="工具">
-            {TOOLS[workspace].map(([id, label]) => (
-              <button key={id} aria-pressed={tool === id} onClick={() => chooseTool(id)}>{label}</button>
-            ))}
-          </div>
-          <div>
-            <ChartCanvas
-              grid={shown.grid} stitches={shown.stitches} highlight={shown.highlight} design={design} view={view} symbols={symbols} zoom={zoom} onZoom={changeZoom}
-              floats={showFloats && path.length === 0 ? floats : undefined} clashes={path.length === 0 ? clashes : undefined} brush={brush}
-              selection={(tool === 'select' || tool === 'frame') && !floating ? (path.length > 0 ? [path[0], path.at(-1)!] : area ?? undefined) : chosen ? frameOf(chosen.id) : undefined}
-            />
-          </div>
-        </div>
+        <ChartCanvas
+          grid={shown.grid} stitches={shown.stitches} highlight={shown.highlight} design={design} view={view} symbols={symbols} zoom={zoom} onZoom={changeZoom}
+          roam goal={goal} floats={showFloats && path.length === 0 ? floats : undefined} clashes={path.length === 0 ? clashes : undefined} brush={brush}
+          selection={selection}
+        />
 
         {area && layer && (
           <div className="toolbar" role="group" aria-label="選取的範圍">
@@ -450,7 +491,8 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
             {layer !== 'shape' && !editing && (
               <button onClick={() => { apply(toggleHighlight(design, sizeId, rectCells(...area, true))); setArea(null); }}>高亮這塊</button>
             )}
-            <button onClick={() => setArea(null)}>取消選取</button>
+            <button title="Delete" onClick={deleteSelected}>刪除內容</button>
+            <button title="Esc" onClick={() => setArea(null)}>取消選取</button>
           </div>
         )}
         {area && workspace === 'picture' && (
@@ -470,7 +512,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
             <button disabled={placed.at(-1) === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, 1))}>上移一層</button>
             <button disabled={placed[0] === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, -1))}>下移一層</button>
             <button disabled={timesPlaced(design, chosen.versionId) < 2} onClick={() => apply(detachPlacement(design, sizeId, chosen.id, { block: newId(), version: newId() }))}>變成獨立圖塊</button>
-            <button onClick={() => apply(removePlacement(design, sizeId, chosen.id))}>移除</button>
+            <button title="Delete" onClick={deleteSelected}>移除</button>
           </div>
         )}
         {workspace === 'picture' && !chosen && !area && placed.length > 0 && (

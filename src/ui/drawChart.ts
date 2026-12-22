@@ -31,6 +31,8 @@ export interface DrawOptions {
   highlight?: Uint8Array | null;
   /** Two opposite corners. */
   selection?: [CellPosition, CellPosition];
+  /** Light numbers on a dark strip, for the screen. Printed and exported charts stay white. */
+  dark?: boolean;
   /** Visible part of the chart; everything when omitted. */
   viewport?: Viewport;
   /** Screen pixels per CSS pixel; edges and lines are placed on whole screen pixels. */
@@ -356,10 +358,10 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     // Numbers stay at the edge of the visible part while scrolling.
     const right = Math.min(cols * w - vp.x, vp.width - margin);
     const bottom = Math.min(rows * h - vp.y, vp.height - margin);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = options.dark ? '#252526' : '#fff';
     ctx.fillRect(right + 1, 0, margin, bottom + margin);
     ctx.fillRect(0, bottom + 1, right + margin, margin);
-    ctx.fillStyle = '#222';
+    ctx.fillStyle = options.dark ? '#cccccc' : '#222';
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

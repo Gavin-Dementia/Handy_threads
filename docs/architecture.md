@@ -57,6 +57,8 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `core/contrast.ts` | 格線和符號的對比計算 |
 | `core/rows.ts` | 每行的說明、加減針和進度 |
 | `core/yarn.ts` | 用線量和渡線 |
+| `ui/ChartCanvas.tsx` | 織圖視窗：捲動、縮放、拖曳。畫布只有看得到的大小；`roam` 在四周留半個視窗的空位 |
+| `ui/sidebars.ts` | 左右欄的開關，存在瀏覽器的 `localStorage`，不屬於作品 |
 | `ui/drawChart.ts` | 畫織圖；畫面、PNG 和列印共用 |
 | `ui/ChartCanvas.tsx` | 捲動、縮放和觸控 |
 | `ui/EditorPage.tsx` | 目前的模式，以及每個模式的顯示方式 |

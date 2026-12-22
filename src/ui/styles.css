@@ -1,24 +1,14 @@
 :root {
-  color-scheme: light dark;
-  --bg: #fff;
-  --panel: #fbeeeb;
-  --ink: #2a1215;
-  --muted: #6d4a4d;
-  --line: #dcb9b4;
-  --red: #b7263a;
-  --alert: #a3122a;
-}
-/* Separate block instead of light-dark(), which iOS before 17.5 does not know. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1d0d10;
-    --panel: #2d1519;
-    --ink: #f8e9e6;
-    --muted: #c9a5a3;
-    --line: #65373d;
-    --red: #a5243a;
-    --alert: #ff9a9f;
-  }
+  color-scheme: dark;
+  --bg: #1e1e1e;
+  --panel: #252526;
+  --bar: #181818;
+  --control: #313133;
+  --ink: #e2e2e2;
+  --muted: #a8a8a8;
+  --line: #47474a;
+  --red: #c2334d;
+  --alert: #ff9a9f;
 }
 * { box-sizing: border-box; min-width: 0; }
 body {
@@ -30,8 +20,9 @@ h1 { font-size: 24px; } h2 { font-size: 19px; } h3 { font-size: 16px; }
 button, .file, input, select { font: inherit; color: inherit; }
 button, .file {
   min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px;
-  background: var(--bg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--control); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
 }
+button:not(:disabled):hover, .file:hover { border-color: var(--muted); }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, .file:focus-within, a:focus-visible {
   outline: 3px solid #e0a100; outline-offset: 1px;
@@ -41,7 +32,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, .file:focus-wit
 .file { position: relative; }
 .file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 input:not([type=file], [type=checkbox], [type=radio], [type=color]), select {
-  width: 100%; min-height: 40px; padding: 6px 8px; background: var(--bg);
+  width: 100%; min-height: 40px; padding: 6px 8px; background: var(--control);
   border: 1px solid var(--line); border-radius: 6px;
 }
 input[type=checkbox], input[type=radio] { width: 20px; height: 20px; accent-color: var(--red); flex: none; }
@@ -82,54 +73,66 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .auto-colors { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
 .auto-colors button { margin-bottom: 8px; }
 
-.top { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--red); color: #fff; }
+.top { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--bar); border-bottom: 1px solid var(--line); }
 .top h1 { font-size: 19px; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.top a { color: #fff; white-space: nowrap; padding: 10px 0; }
-.top button { background: transparent; color: #fff; border-color: #fff; white-space: nowrap; }
+.top a { color: inherit; white-space: nowrap; padding: 10px 0; }
+.top button { background: transparent; white-space: nowrap; }
+.bar-switches { display: flex; }
+.top .bar-switches button { padding: 6px 8px; border-color: transparent; color: var(--ink); }
 .list-page .top { margin: -20px -16px 0; }
 .banner { padding: 8px 16px; }
 .ask { border: 2px solid var(--red); }
 
-.design { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 12px 16px; align-items: start; }
+.design { display: flex; }
+.stage { flex: 1; }
 .whole nav a { display: block; padding: 10px 0; color: inherit; overflow-wrap: anywhere; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .toolbar .segmented { margin: 0; }
 .zoom { display: flex; gap: 4px; margin-left: auto; }
-.swatches { display: flex; flex-wrap: wrap; gap: 4px; }
-.swatches .swatch { width: 44px; padding: 0; }
-.swatches .swatch[aria-pressed=true] { border: 4px solid var(--ink); outline: 2px solid var(--bg); outline-offset: -6px; }
-.chart-scroll { height: calc(100dvh - 300px); min-height: 320px; overflow: auto; scrollbar-gutter: stable; background: var(--panel); margin-bottom: 8px; touch-action: pan-x pan-y; }
+.swatch { width: 40px; padding: 0; border-color: var(--muted); }
+/* A dark and a light ring, so that it shows on yarn of any colour. */
+.swatch[aria-pressed=true] { border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--bg); }
+.chart-scroll { height: calc(100dvh - 300px); min-height: 320px; overflow: auto; scrollbar-gutter: stable; background: #141414; margin-bottom: 8px; touch-action: pan-x pan-y; }
 .chart-space { margin: 0 auto; }
 .chart-space canvas { display: block; position: sticky; left: 0; top: 0; }
-.chart-space canvas.painting { cursor: crosshair; touch-action: none; }
-.chart-space canvas.draggable { cursor: grab; }
-.chart-space canvas.dragging { cursor: grabbing; }
+.painting { cursor: crosshair; }
+.painting canvas { touch-action: none; }
+.draggable { cursor: grab; }
+.dragging { cursor: grabbing; }
 /* On a computer the page itself never scrolls: a column that ended early would leave a hole. */
 @media (min-width: 760px) {
   .on-design { height: 100dvh; display: flex; flex-direction: column; }
   .on-design > * { flex: none; }
-  .on-design > .design { flex: 1; min-height: 0; padding-block: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
-  .stage, .mode-settings, .whole { overflow-y: auto; overscroll-behavior: contain; }
-  .stage { padding-block: 12px; }
-  .settings { display: flex; flex-direction: column; gap: 8px; padding-block: 12px; }
+  .on-design > .design { flex: 1; min-height: 0; align-items: stretch; }
+  .on-design :is(button, .file) { min-height: 36px; padding-block: 5px; }
+  .on-design .top { padding-block: 4px; }
+  .stage, .design > .tools, .mode-settings, .whole { overflow-y: auto; overscroll-behavior: contain; }
+  .stage { padding: 8px 12px; }
+  .on-design .chart-scroll { height: calc(100dvh - 250px); }
+  /* Bars at the sides like in VS Code, each of which can be hidden. */
+  .design > .tools { flex: none; flex-flow: column nowrap; width: 88px; margin: 0; background: var(--bar); border-right: 1px solid var(--line); }
+  .design > .tools button { flex: none; min-height: 42px; border-width: 0 0 0 3px; border-color: transparent; background: transparent; color: var(--muted); }
+  .design > .tools button:hover { color: var(--ink); background: var(--control); }
+  .design > .tools button[aria-pressed=true] { border-color: var(--red); background: var(--control); color: #fff; }
+  .settings { flex: none; width: 340px; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; background: var(--bar); border-left: 1px solid var(--line); }
+  .no-left > .tools, .no-right > .settings { display: none; }
   .mode-settings { flex: 1; min-height: 0; }
   .whole { flex: none; max-height: 70%; }
-  .workspace { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; align-items: start; }
-  .workspace .tools { flex-direction: column; margin: 0; }
-  .workspace .tools button { flex: none; }
 }
-@media (max-width: 1100px) { .design { grid-template-columns: minmax(0, 1fr) 320px; } }
+@media (min-width: 760px) and (max-width: 1100px) { .settings { width: 300px; } }
 @media (max-width: 759px) {
-  .design { display: block; padding: 12px; }
-  .workspace { display: flex; flex-direction: column-reverse; }
+  .design { flex-direction: column; padding: 12px; }
+  .bar-switches { display: none; }
   .chart-scroll { height: 55dvh; }
   .zoom { margin-left: 0; }
 }
 
 .pages { margin: 0; }
-.pages button { border-radius: 0 !important; border-width: 0 0 1px; }
+.pages button { border-radius: 0 !important; border-width: 2px 0 1px; border-color: transparent transparent var(--line); background: var(--bar); color: var(--muted); }
+.pages button[aria-pressed=true] { border-color: var(--red) transparent transparent; background: var(--bg); color: #fff; }
 .on-knit { height: 100dvh; display: flex; flex-direction: column; }
 .knit { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px; width: 100%; max-width: 900px; margin: 0 auto; }
+.on-design .chart-scroll { scrollbar-gutter: auto; }
 .knit .chart-scroll { flex: 1; height: auto; min-height: 80px; }
 .back-to-row { position: relative; height: 0; }
 .back-to-row button { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); white-space: nowrap; box-shadow: 0 2px 10px rgb(0 0 0 / .35); }
@@ -146,6 +149,7 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 
 .print-view { display: none; }
 @media print {
+  body { background: #fff; }
   body:has(.print-view) #root { display: none; }
   .print-view { display: block; color: #000; background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .print-view img { max-width: 100%; max-height: 78vh; }

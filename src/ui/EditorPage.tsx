@@ -1,10 +1,11 @@
-import { useReducer, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import type { Project } from '../core/types';
 import type { Platform } from '../platform/types';
 import { DesignView } from './DesignView';
 import { downloadProject } from './download';
 import { editorReducer, initialState } from './editorState';
 import { KnitPage } from './KnitPage';
+import { useSidebars } from './sidebars';
 import { useAutosave } from './useAutosave';
 import { DEFAULT_VIEWS, MODES, type Mode } from './modes';
 
@@ -13,6 +14,14 @@ const STATUS = { saved: '已儲存', saving: '儲存中…', failed: '儲存失�
 /** A blank chart nobody has drawn on or knitted yet; there is nothing to follow, only to draw. */
 const isUntouched = ({ design, progress }: Project) =>
   design.source === 'blank' && [design.blocks, design.paint, design.shapes, design.stitches, progress].every((x) => Object.keys(x).length === 0);
+
+/** A window with one side marked, filled while that side is open. */
+const BarIcon = ({ side, open }: { side: 'left' | 'right'; open: boolean }) => (
+  <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <rect x="2" y="3" width="16" height="14" rx="1.5" />
+    <rect x={side === 'left' ? 2 : 12} y="3" width="6" height="14" fill={open ? 'currentColor' : 'none'} />
+  </svg>
+);
 
 export function EditorPage({ initial, platform }: { initial: Project; platform: Platform }) {
   const [state, dispatch] = useReducer(editorReducer, initial, initialState);
@@ -23,6 +32,20 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   // Kept here, so that a look at the knitting view does not reset them.
   const [centred, setCentred] = useState(false);
   const [views, setViews] = useState(DEFAULT_VIEWS);
+  const [bars, toggleBar] = useSidebars();
+  const designing = page !== 'knit';
+  useEffect(() => {
+    if (!designing) return;
+    // The same keys as in VS Code
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.code !== 'KeyB') return;
+      e.preventDefault();
+      toggleBar(e.altKey ? 'right' : 'left');
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `toggleBar` always does the same
+  }, [designing]);
   // The chosen size may have been deleted or undone away.
   const sizeId = project.design.sizes.some((s) => s.id === chosenSize) ? chosenSize : project.design.sizes[0].id;
 
@@ -32,6 +55,12 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
         <a href="#">← 作品</a>
         <h1>{project.name}</h1>
         <span role="status">{STATUS[status]}</span>
+        {designing && (
+          <div className="bar-switches">
+            <button aria-label="左側工具欄" title="顯示或隱藏左側工具欄（Ctrl+B）" aria-pressed={bars.left} onClick={() => toggleBar('left')}><BarIcon side="left" open={bars.left} /></button>
+            <button aria-label="右側設定欄" title="顯示或隱藏右側設定欄（Ctrl+Alt+B）" aria-pressed={bars.right} onClick={() => toggleBar('right')}><BarIcon side="right" open={bars.right} /></button>
+          </div>
+        )}
         <button onClick={() => downloadProject({ ...project, updatedAt: new Date().toISOString() })}>
           {status === 'failed' ? '立即匯出作品檔' : '匯出作品檔'}
         </button>
@@ -58,6 +87,7 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
           platform={platform}
           sizeId={sizeId}
           onSize={setSizeId}
+          bars={bars}
           mode={page}
           view={views[page]}
           onView={(view) => setViews({ ...views, [page]: view })}

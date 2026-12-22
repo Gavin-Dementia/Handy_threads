@@ -22,6 +22,10 @@ interface Props {
   zoom: number;
   onZoom(zoom: number): void;
   fit?: 'all' | 'width';
+  /** Leaves room around the chart, so that every stitch can be brought to the middle of the window. */
+  roam?: boolean;
+  /** Brings a place to the middle whenever a new object is given; without a place, the whole chart. */
+  goal?: { cell?: CellPosition } | null;
   currentRow?: number;
   /** Always brings the current row back to the middle. Otherwise it stays at the height the user moved it to. */
   centred?: boolean;
@@ -38,7 +42,7 @@ interface Point { x: number; y: number }
 
 export const MAX_STITCH_PX = 48;
 
-export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, centred = false, floats, clashes, stitches, highlight, selection, brush }: Props) {
+export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', roam = false, goal, currentRow, centred = false, floats, clashes, stitches, highlight, selection, brush }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const space = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -64,7 +68,16 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
   const total = { width: grid.cols * cell.width + margin, height: grid.rows * cell.height + margin };
   // The canvas covers whole screen pixels; otherwise the browser stretches it and blurs every line.
   const whole = (v: number) => Math.floor(v * dpr + 0.001) / dpr;
-  const shown = { width: whole(Math.min(frame.width, total.width)), height: whole(Math.min(frame.height, total.height)) };
+  const pad = { x: roam ? Math.ceil(frame.width / 2) : 0, y: roam ? Math.ceil(frame.height / 2) : 0 };
+  /** The part of the chart inside the window. Read when needed: after zooming, the scroll event only comes a frame later. */
+  function visible() {
+    const el = scroller.current!;
+    // A position between two pixels would round some lines one way and some the other.
+    const start = (scroll: number) => Math.max(0, Math.round(scroll * dpr) / dpr);
+    const [left, top] = [el.scrollLeft - pad.x, el.scrollTop - pad.y];
+    const [x, y] = [start(left), start(top)];
+    return { x, y, width: whole(Math.min(total.width, left + frame.width) - x), height: whole(Math.min(total.height, top + frame.height) - y) };
+  }
 
   useLayoutEffect(() => {
     const el = scroller.current!;
@@ -95,6 +108,8 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
   /** Zooms so that the stitch at `from` ends up at `to`, both in the window. */
   const zoomAt = useRef<(factor: number, from: Point, to?: Point) => void>(() => {});
   zoomAt.current = (factor, from, to = from) => {
+    // Everything fits again, so it goes back to the middle.
+    if (roam && zoom > 1 && zoom * factor <= 1) return onZoom(1);
     const at = space.current!.getBoundingClientRect();
     anchor.current = { ...to, col: (from.x - at.left) / cell.width, row: (from.y - at.top) / cell.height };
     flushSync(() => onZoom(zoom * factor));
@@ -109,10 +124,47 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     lastCell.current = cell;
     if (!Number.isFinite(kx) || !Number.isFinite(ky) || (kx === 1 && ky === 1)) return;
     if (anchor.current) return holdAnchor();
+    if (roam) {
+      // With room for half a window on each side, the position is the place in the middle.
+      el.scrollLeft = last.current.x * kx;
+      el.scrollTop = last.current.y * ky;
+      return;
+    }
     el.scrollLeft = (el.scrollLeft + el.clientWidth / 2) * kx - el.clientWidth / 2;
     el.scrollTop = (el.scrollTop + el.clientHeight / 2) * ky - el.clientHeight / 2;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `cell` is a new object every time
   }, [cell.width, cell.height]);
+
+  /** Whether the whole chart is in the middle, where it then stays when the window changes. */
+  const home = useRef(true);
+  /** The position before this change; the browser may already have cut it down to a smaller chart. */
+  const last = useRef({ x: 0, y: 0 });
+  function goTo(x: number, y: number) {
+    const el = scroller.current!;
+    el.scrollLeft = x;
+    el.scrollTop = y;
+    last.current = { x: el.scrollLeft, y: el.scrollTop };
+  }
+  function goHome() {
+    goTo(pad.x + Math.floor((total.width - frame.width) / 2), pad.y + Math.floor((total.height - frame.height) / 2));
+    home.current = true;
+  }
+  const before = useRef({ zoom, cols: 0, rows: 0 });
+  useLayoutEffect(() => {
+    if (!roam || frame.width === 0) return;
+    const { zoom: old, cols, rows } = before.current;
+    before.current = { zoom, cols: grid.cols, rows: grid.rows };
+    if (zoom > 1) home.current = false;
+    if (cols !== grid.cols || rows !== grid.rows || (zoom <= 1 && (old > 1 || home.current))) goHome();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only these move the chart
+  }, [roam, zoom, grid.cols, grid.rows, frame.width, frame.height, total.width, total.height]);
+  useLayoutEffect(() => {
+    if (!goal || frame.width === 0) return;
+    if (!goal.cell) return goHome();
+    goTo(pad.x + (goal.cell.col + 0.5) * cell.width - frame.width / 2, pad.y + (goal.cell.row + 0.5) * cell.height - frame.height / 2);
+    home.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked for once
+  }, [goal]);
 
   // React listens to the wheel and to touches passively, which would let the browser zoom the whole page.
   useEffect(() => {
@@ -179,6 +231,8 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
 
   function scrolled() {
     const el = scroller.current!;
+    // Only the user gets here with a new position.
+    if (Math.abs(el.scrollLeft - last.current.x) > 1 || Math.abs(el.scrollTop - last.current.y) > 1) home.current = false;
     setScroll({ x: el.scrollLeft, y: el.scrollTop });
     if (currentRow === undefined || (putAt.current !== null && Math.abs(el.scrollTop - putAt.current) < 1)) return;
     putAt.current = null;
@@ -190,7 +244,12 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
 
   useLayoutEffect(() => {
     const el = canvas.current!;
+    const shown = visible();
+    seen.current = shown;
+    last.current = { x: scroller.current!.scrollLeft, y: scroller.current!.scrollTop };
     if (shown.width <= 0 || shown.height <= 0) return;
+    el.style.width = `${shown.width}px`;
+    el.style.height = `${shown.height}px`;
     el.width = Math.round(shown.width * dpr);
     el.height = Math.round(shown.height * dpr);
     const ctx = el.getContext('2d')!;
@@ -200,39 +259,36 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     const nudge = (v: number) => `${Math.round(v * dpr) / dpr - v}px`;
     el.style.translate = `${nudge(at.left)} ${nudge(at.top)}`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // A position between two pixels would round some lines one way and some the other.
-    const nearestPixel = (v: number) => Math.round(v * dpr) / dpr;
     drawChart(ctx, grid, design, {
       zoom: stitch, cell, view, symbols, currentRow, floats, clashes, stitches, highlight, selection,
-      pixelRatio: dpr,
-      // Read here: after zooming, the scroll event only comes a frame later.
-      viewport: { x: nearestPixel(scroller.current!.scrollLeft), y: nearestPixel(scroller.current!.scrollTop), width: shown.width, height: shown.height },
+      pixelRatio: dpr, dark: true, viewport: shown,
     });
   });
 
+  const seen = useRef({ x: 0, y: 0, width: 0, height: 0 });
   const locate = (e: PointerEvent) => {
     const box = canvas.current!.getBoundingClientRect();
-    const el = scroller.current!;
+    const shown = seen.current;
     const x = e.clientX - box.left;
     const y = e.clientY - box.top;
-    // The number strips cover the chart, so they do not paint.
-    if (x > shown.width - margin || y > shown.height - margin) return null;
-    return cellAt(x + el.scrollLeft, y + el.scrollTop, grid, cell);
+    // The number strips cover the chart, so they do not paint. Neither does the room around it.
+    if (x < 0 || y < 0 || x > shown.width - margin || y > shown.height - margin) return null;
+    return cellAt(x + shown.x, y + shown.y, grid, cell);
   };
 
-  const scrollable = total.width > frame.width || total.height > frame.height;
+  const scrollable = roam || total.width > frame.width || total.height > frame.height;
 
   function down(e: PointerEvent) {
-    if (e.button !== 0) return;
-    if (!brush) {
-      // Fingers and pens already scroll by themselves.
-      if (e.pointerType !== 'mouse' || !scrollable) return;
+    // Fingers and pens already scroll by themselves.
+    if (e.pointerType === 'mouse' && (e.button === 1 || (e.button === 0 && (!brush || e.altKey)))) {
+      if (!scrollable) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       const el = scroller.current!;
       held.current = { x: e.clientX + el.scrollLeft, y: e.clientY + el.scrollTop };
       setDragging(true);
       return;
     }
+    if (e.button !== 0 || !brush) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.add(e.pointerId);
     if (pointers.current.size > 1) {
@@ -281,17 +337,19 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
         aria-label="織圖"
         onScroll={scrolled}
       >
-        <div ref={space} className="chart-space" style={{ width: total.width, height: total.height }}>
-          <canvas
-            ref={canvas}
-            data-testid="chart"
-            className={brush ? 'painting' : dragging ? 'dragging' : scrollable ? 'draggable' : undefined}
-            style={{ width: Math.max(0, shown.width), height: Math.max(0, shown.height) }}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
-          />
+        <div
+          className={`chart-room ${dragging ? 'dragging' : brush ? 'painting' : scrollable ? 'draggable' : ''}`}
+          style={roam ? { width: total.width + 2 * pad.x, height: total.height + 2 * pad.y, padding: `${pad.y}px ${pad.x}px` } : undefined}
+          // The middle button would start the browser's own scrolling.
+          onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
+        >
+          <div ref={space} className="chart-space" style={{ width: total.width, height: total.height }}>
+            <canvas ref={canvas} data-testid="chart" />
+          </div>
         </div>
       </div>
       {away && currentRow !== undefined && (
