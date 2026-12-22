@@ -29,6 +29,10 @@ export function withOrientation(jpeg: Buffer, orientation: number) {
 }
 
 export async function createProject(page: Page, image?: Buffer, name = '測試作品', sizes: RegExp = /^A /) {
+  // Projects are made on a computer; on a phone they only open.
+  const small = page.viewportSize()!;
+  const phone = small.width < 760;
+  if (phone) await page.setViewportSize({ width: 1280, height: 844 });
   await page.goto('/');
   const buffer = image ?? (await drawImage(page, 200, 200, CIRCLE));
   await page.getByRole('button', { name: '新作品' }).click();
@@ -37,6 +41,10 @@ export async function createProject(page: Page, image?: Buffer, name = '測試�
   await page.getByLabel(sizes).check();
   await page.getByRole('button', { name: '使用這張圖' }).click();
   await expect(page.getByTestId('chart')).toBeVisible();
+  if (!phone) return;
+  await page.setViewportSize(small);
+  await expect(page.getByRole('group', { name: '模式' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+1 行' })).toBeVisible();
 }
 
 /** Where the chart is, after scrolling its column back up: controls below it may have pushed it out of sight. */

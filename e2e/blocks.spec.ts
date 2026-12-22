@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { at, chartBox, CIRCLE, createBlank, createProject, drawImage, goTo, openProject, readRow, useTool } from './helpers';
+import { at, CIRCLE, createBlank, createProject, drawImage, goTo, openProject, readRow, useTool } from './helpers';
 
 const RED = `ctx.fillStyle='#c00';ctx.fillRect(0,0,w,h);`;
 const list = (page: Page) => page.getByRole('region', { name: '圖塊清單' });
@@ -448,34 +448,4 @@ test('an old project opens as a block, and is stored anew only once something ch
   await expect.poll(() => storedFormat(page)).toBe(2);
   await page.reload();
   await expect(page.getByTestId('chart')).toBeVisible();
-});
-
-test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test('blocks can be placed, dragged with a finger, and edited without scrolling sideways', async ({ page }) => {
-    const fits = async (what: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth), what).toBeLessThanOrEqual(390);
-    await createProject(page);
-    await goTo(page, '圖片');
-    await fits('list');
-    await list(page).getByRole('button', { name: '放上 a' }).tap();
-    await fits('chosen');
-    const before = await page.getByLabel('距右').inputValue();
-    await page.locator('.chart-scroll').scrollIntoViewIfNeeded();
-    const box = await chartBox(page);
-    await page.getByTestId('chart').evaluate((el, [x, y]) => {
-      const fire = (type: string, dx: number) => el.dispatchEvent(new PointerEvent(type, {
-        bubbles: true, pointerId: 5, pointerType: 'touch', button: 0, clientX: x + dx, clientY: y,
-      }));
-      HTMLElement.prototype.setPointerCapture = () => {}; // these fingers do not exist
-      fire('pointerdown', 0);
-      fire('pointermove', -30);
-      fire('pointerup', -30);
-    }, [box.x + (box.width - 28) / 2, box.y + (box.height - 28) / 2]);
-    await expect(page.getByLabel('距右')).not.toHaveValue(before);
-    await act(page, '編輯圖塊');
-    await fits('editing');
-    await page.getByRole('button', { name: '完成' }).tap();
-    await page.getByRole('button', { name: '匯入圖片' }).tap();
-    await fits('import');
-  });
 });

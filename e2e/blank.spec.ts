@@ -59,27 +59,3 @@ test('switching between a picture and a blank chart keeps what was filled in', a
   await expect(page.getByLabel('作品名稱')).toHaveValue('麻花');
   await expect(page.getByLabel('針數', { exact: true })).toHaveValue('61');
 });
-
-test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test('a blank chart opens ready to draw, and on the knitting view once something is drawn', async ({ page }) => {
-    const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await page.goto('/#new');
-    await page.getByRole('button', { name: '空白織圖' }).tap();
-    await fits();
-    await page.getByRole('button', { name: '開始畫' }).tap();
-    await openProject(page);
-    await expect(page.getByLabel('行數', { exact: true })).toBeVisible();
-    await fits();
-    await goTo(page, '外形');
-    await page.getByRole('button', { name: '去掉針' }).tap();
-    // Reaching the button scrolls the upper edge of the chart away
-    await page.getByTestId('chart-scroll').scrollIntoViewIfNeeded();
-    const box = (await page.getByTestId('chart').boundingBox())!;
-    await page.touchscreen.tap(box.x + 20, box.y + 20);
-    await expect(page.getByText('已儲存')).toBeVisible();
-    await page.reload();
-    await expect(page.getByRole('heading', { name: '第 1 行／共 40 行' })).toBeVisible();
-    await fits();
-  });
-});

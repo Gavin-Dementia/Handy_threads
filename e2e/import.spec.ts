@@ -106,16 +106,6 @@ test('the preview is as large as the picture beside it, in the proportions of th
   }
 });
 
-test('the preview and the picture fit a phone, one above the other', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openPicture(page);
-  const picture = (await page.getByTestId('crop-area').boundingBox())!;
-  const preview = (await page.getByTestId('picture-preview').boundingBox())!;
-  expect(preview.y).toBeGreaterThan(picture.y + picture.height);
-  expect(preview.width).toBeGreaterThan(280);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-});
-
 test('the width and height of the fabric are set for a new project', async ({ page }) => {
   await openPicture(page, 200, 200);
   await expect(page.getByText('織片 80 針 × 112 行')).toBeVisible();
@@ -133,7 +123,7 @@ test('the width and height of the fabric are set for a new project', async ({ pa
   await expect(page.getByText('60 針 × 210 行').first()).toBeVisible();
 });
 
-test('the width and height of the fabric are changed under the chart', async ({ page }) => {
+test('the width and height of the fabric are changed at the right', async ({ page }) => {
   await createProject(page);
   // Also in sight while a block is selected
   await page.getByRole('button', { name: '選取織圖上的 a' }).click();
@@ -147,4 +137,43 @@ test('the width and height of the fabric are changed under the chart', async ({ 
   await setField(page, '織片寬', 30);
   await setField(page, '織片高', 25);
   await expect(page.getByText('30 針 × 25 行').first()).toBeVisible();
+});
+
+/** A red ring with nothing around it. */
+const CUT_OUT = `ctx.fillStyle='#d02040';ctx.beginPath();ctx.arc(w/2,h/2,w*.4,0,7);ctx.arc(w/2,h/2,w*.2,0,7,true);ctx.fill();`;
+const shades = (page: Page, id: string) => page.getByTestId(id).evaluate((el) => {
+  const c = el as HTMLCanvasElement;
+  const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+  const seen = new Set<string>();
+  for (let i = 0; i < data.length; i += 4) seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
+  return [...seen];
+});
+
+test('a picture without its background lies on light fabric instead of vanishing in its own colour', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '新作品' }).click();
+  await expect(page.getByText(/建議用已經去背的圖案/)).toBeVisible();
+  await page.getByLabel('選擇圖片').setInputFiles({ name: 'ring.png', mimeType: 'image/png', buffer: await drawImage(page, 200, 200, CUT_OUT) });
+  await expect.poll(() => shades(page, 'picture-preview')).toEqual(expect.arrayContaining(['208,32,64', '245,240,230']));
+  await page.getByRole('button', { name: '使用這張圖' }).click();
+  await expect(page.getByRole('listitem', { name: '圖塊 ring' })).toBeVisible();
+  const both = expect.arrayContaining(['208,32,64', '245,240,230']);
+  await expect.poll(() => shades(page, 'chart')).toEqual(both);
+  // Also when all colours are chosen again
+  await page.getByLabel('色數（1–12）').fill('1');
+  await page.getByRole('button', { name: '重新自動選色' }).click();
+  await expect(page.getByRole('button', { name: '重新自動選色' })).toBeEnabled();
+  await expect.poll(() => shades(page, 'chart')).toEqual(both);
+});
+
+test('what decides the colours is right under the preview', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openPicture(page);
+  const preview = (await page.getByTestId('picture-preview').boundingBox())!;
+  for (const label of ['清除孤立針', '從圖片挑幾種線色']) {
+    const box = (await page.getByLabel(label).boundingBox())!;
+    expect(box.x, label).toBeGreaterThanOrEqual(preview.x);
+    expect(box.y - preview.y - preview.height, label).toBeLessThan(140);
+    await expect(page.getByLabel(label)).toBeInViewport();
+  }
 });

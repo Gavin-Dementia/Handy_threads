@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createBlank, createProject, goTo, useTool } from './helpers';
+import { createProject } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -30,7 +30,6 @@ const under = (page: Page, x: number, y: number) => page.locator('.chart-space')
 
 test('two fingers zoom the chart while knitting, not the page', async ({ page }) => {
   await createProject(page);
-  await goTo(page, '照著織');
   const before = await width(page);
   await pinch(page, 30, 90);
   await expect.poll(() => width(page)).toBeGreaterThan(before * 2.5);
@@ -42,7 +41,6 @@ test('two fingers zoom the chart while knitting, not the page', async ({ page })
 
 test('the stitches between the fingers stay there, also while knitting', async ({ page }) => {
   await createProject(page);
-  await goTo(page, '照著織');
   await pinch(page, 30, 60);
   const box = (await page.getByTestId('chart-scroll').boundingBox())!;
   const middle = [box.x + box.width / 2, box.y + box.height / 2] as const;
@@ -51,18 +49,6 @@ test('the stitches between the fingers stay there, also while knitting', async (
   const after = await under(page, end.x, end.y);
   expect(after[0]).toBeCloseTo(col, 1);
   expect(after[1]).toBeCloseTo(row, 1);
-});
-
-test('two fingers zoom with a drawing tool and draw nothing', async ({ page }) => {
-  await createBlank(page, 40, 40, '針法');
-  for (const tool of ['畫筆', '移動畫面']) {
-    await useTool(page, tool);
-    const before = await width(page);
-    await pinch(page, 30, 60);
-    await expect.poll(() => width(page)).toBeGreaterThan(before * 1.6);
-    expect(await pageScale(page)).toBe(1);
-  }
-  await expect(page.getByText(/用到的針法/)).toHaveCount(0);
 });
 
 /** Height of the current row on the screen, from the top of the chart window. */
@@ -76,7 +62,6 @@ const scrollBy = (page: Page, dy: number, dx = 0) => page.getByTestId('chart-scr
 }), [dx, dy]);
 async function knitAt(page: Page, row: number) {
   await createProject(page);
-  await goTo(page, '照著織');
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '放大' }).tap();
   await page.getByLabel('跳到第幾行').fill(String(row));
   await page.getByLabel('跳到第幾行').press('Enter');

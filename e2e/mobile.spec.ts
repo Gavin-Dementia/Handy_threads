@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createProject, drawImage, goTo } from './helpers';
+import { createProject, drawImage } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 const noSidewaysScroll = async (page: Page) =>
@@ -35,21 +35,7 @@ test('the current row is scrolled into view when zoomed in', async ({ page }) =>
   await expect.poll(place).toBe(true);
 });
 
-test('designing works on a phone, including painting with a finger', async ({ page }) => {
-  await createProject(page);
-  await goTo(page, '上色');
-  await noSidewaysScroll(page);
-  const count = page.getByText(/^[\d,]+ 針，約/).nth(1);
-  const before = await count.textContent();
-  await page.getByRole('button', { name: '畫筆' }).tap();
-  await page.getByRole('button', { name: '用 線 B 作畫' }).tap();
-  await page.getByTestId('chart-scroll').scrollIntoViewIfNeeded();
-  const box = (await page.getByTestId('chart').boundingBox())!;
-  await page.touchscreen.tap(box.x + 20, box.y + 20);
-  await expect(count).not.toHaveText(before!);
-});
-
-test('list and import pages fit a phone', async ({ page }) => {
+test('the list fits a phone', async ({ page }) => {
   await createProject(page, undefined, '一個名字非常非常長的作品名稱用來測試版面會不會被撐開超出手機螢幕');
   await noSidewaysScroll(page);
   await page.goto('/');
@@ -68,16 +54,6 @@ test('a row with many colour changes wraps instead of being cut off', async ({ p
   expect(scroll).toBeLessThanOrEqual(client);
 });
 
-test('the shaping tools fit a phone', async ({ page }) => {
-  await createProject(page);
-  await goTo(page, '針法');
-  await noSidewaysScroll(page);
-  const name = page.getByRole('button', { name: /2\/2 右上交叉針（下層上針）/ }).locator('span');
-  expect((await name.boundingBox())!.width).toBeGreaterThan(100);
-  await page.getByRole('button', { name: /左上二併針（k2tog）/ }).tap();
-  await noSidewaysScroll(page);
-});
-
 test('says to zoom in when symbols are too small to draw', async ({ page }) => {
   await createProject(page);
   const hint = page.getByText('織圖太小，符號沒有畫出來。按「＋」放大就看得到。');
@@ -88,4 +64,22 @@ test('says to zoom in when symbols are too small to draw', async ({ page }) => {
   await noSidewaysScroll(page);
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '放大' }).tap();
   await expect(hint).toHaveCount(0);
+});
+
+test('a phone only knits: no modes, no settings, no new projects', async ({ page }) => {
+  await createProject(page);
+  await expect(page.getByRole('button', { name: '+1 行' })).toBeVisible();
+  await expect(page.getByRole('group', { name: '模式' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: '工具' })).toHaveCount(0);
+  await expect(page.locator('.settings')).toHaveCount(0);
+  await expect(page.getByText('已儲存')).toBeVisible();
+  await page.goto('/#new');
+  await expect(page.getByRole('button', { name: '開啟 測試作品' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '新作品' })).toHaveCount(0);
+  await expect(page.getByLabel('匯入作品檔')).toBeAttached();
+  // Held sideways it is still a phone
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.getByRole('button', { name: '開啟 測試作品' }).tap();
+  await expect(page.getByRole('button', { name: '+1 行' })).toBeVisible();
+  await expect(page.getByRole('group', { name: '模式' })).toHaveCount(0);
 });

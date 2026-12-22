@@ -1,7 +1,7 @@
 import { defaultStyle } from './SymbolStyleBar';
 import { addPicture, type ColorUse, type ConvertOptions } from '../core/convert';
 import { gridSize } from '../core/gauge';
-import { extractPalette } from '../core/palette';
+import { extractPalette, isCutOut } from '../core/palette';
 import { placeVersion, updatePlacement } from '../core/placing';
 import type { Design, Gauge, Picture, PictureColor, Project, Rgb, RgbaImage, Size, Yarn } from '../core/types';
 import { newId } from '../platform/id';
@@ -82,8 +82,16 @@ export function sampleOf(bitmap: ImageBitmap, crop: Crop): RgbaImage {
   return { width, height, data: ctx.getImageData(0, 0, width, height).data as Uint8ClampedArray };
 }
 
-export const yarnsFromImage = (image: RgbaImage, count: number, existing: Yarn[] = []): Yarn[] =>
-  newYarns(extractPalette(image, count), existing);
+/**
+ * Yarns to begin with. The most common colour of a picture becomes the background, but a picture without
+ * a background would then vanish in its own main colour, so it gets light fabric to lie on.
+ */
+export const groundFor = (image: RgbaImage): Yarn[] => (isCutOut(image) ? newYarns([LIGHT]) : []);
+const LIGHT: Rgb = [245, 240, 230];
+
+/** All colours of a picture as yarns of a new project. */
+export const colorsFromImage = (image: RgbaImage, count: number) =>
+  settleColors(groundFor(image), extractPalette(image, count).map((color) => ({ color, use: 'new' })));
 
 type Start = Pick<Design, 'source' | 'gauge' | 'sizes' | 'yarns'>;
 
@@ -118,6 +126,8 @@ const startProject = (name: string, start: Start): Project => ({
 
 export interface ImportChoice extends Omit<ConvertOptions, 'colors'> {
   picks: ColorPick[];
+  /** The yarns the picks refer to, for a new project. */
+  ground: Yarn[];
 }
 /** Width that leaves room around a picture on a fabric of this size. */
 export const roomyWidth = (size: { widthCm: number; heightCm: number }, aspect: number): number =>
@@ -137,7 +147,7 @@ const pictureOf = (dataUrl: string, image: RgbaImage): Picture => ({ dataUrl, as
 /** The picture is placed on every size, a little below the upper edge. */
 export function newProject(name: string, blockName: string, dataUrl: string, image: RgbaImage, choice: ImportChoice, fabric: Fabric = FIRST_SIZE): Project {
   const sizes = firstSizes(fabric).map((size) => ({ ...size, id: newId() }));
-  const { yarns, colors } = settleColors([], choice.picks);
+  const { yarns, colors } = settleColors(choice.ground, choice.picks);
   const project = startProject(name, {
     source: 'image', gauge: FIRST_GAUGE, sizes, yarns,
   });
@@ -166,5 +176,5 @@ export function importPicture(design: Design, sizeId: string, blockName: string,
 /** A chart to draw from scratch, with one size and one light yarn. */
 export function newBlankProject(name: string, cols: number, rows: number, gauge: Gauge): Project {
   const size = { id: newId(), name: '1', widthCm: (cols * 10) / gauge.stitchesPer10cm, heightCm: (rows * 10) / gauge.rowsPer10cm };
-  return startProject(name, { source: 'blank', gauge, sizes: [size], yarns: newYarns([[245, 240, 230]]) });
+  return startProject(name, { source: 'blank', gauge, sizes: [size], yarns: newYarns([LIGHT]) });
 }

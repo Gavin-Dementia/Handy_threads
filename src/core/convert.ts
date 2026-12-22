@@ -132,10 +132,11 @@ export function canRecolor({ blocks, paint }: Design): boolean {
     && !Object.values(paint).some((layer) => Object.keys(layer.marks).length > 0);
 }
 
-/** Replaces all yarns, for a project with nothing but its first picture. Versions keep their size. */
-export function recolor(design: Design, image: RgbaImage, yarns: Yarn[]): Design {
+/** Replaces all yarns, for a project with nothing but its first picture. The first one is the background. Versions keep their size. */
+export function recolor(
+  design: Design, image: RgbaImage, yarns: Yarn[], colors = yarns.map((y): PictureColor => ({ color: y.color, yarnId: y.id })),
+): Design {
   if (!canRecolor(design)) return design;
-  const colors = yarns.map((y): PictureColor => ({ color: y.color, yarnId: y.id }));
   const next = { ...design, yarns, backgroundIndex: 0 };
   return { ...next, blocks: design.blocks.map((b) => ({ ...b, colors, versions: b.versions.map((v) => ({ ...v, runs: convertColors(image, v, colors, next, false) })) })) };
 }

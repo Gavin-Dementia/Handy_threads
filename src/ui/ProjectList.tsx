@@ -8,7 +8,8 @@ import { downloadProject } from './download';
 interface Props {
   store: ProjectStore;
   onOpen(id: string): void;
-  onNew(): void;
+  /** Missing on phones, which only open projects. */
+  onNew?(): void;
 }
 
 const REASONS = {
@@ -57,7 +58,7 @@ export function ProjectList({ store, onOpen, onNew }: Props) {
     <main className="list-page">
       <header className="top"><h1>織圖工具</h1></header>
       <div className="actions">
-        <button className="primary" onClick={onNew}>新作品</button>
+        {onNew && <button className="primary" onClick={onNew}>新作品</button>}
         <label className="file">
           匯入作品檔
           <input
@@ -98,7 +99,7 @@ export function ProjectList({ store, onOpen, onNew }: Props) {
           </div>
         </section>
       )}
-      {projects?.length === 0 && <p>還沒有作品。按「新作品」，從圖片或空白織圖開始。</p>}
+      {projects?.length === 0 && <p>{onNew ? '還沒有作品。按「新作品」，從圖片或空白織圖開始。' : '還沒有作品。在電腦按「匯出作品檔」，把檔案傳到手機，再按「匯入作品檔」。'}</p>}
       <ul className="projects">
         {projects?.map((p) => (
           <li key={p.id}>

@@ -107,15 +107,6 @@ test.describe('the side bars', () => {
     await page.keyboard.press('Control+Alt+b');
     await expect(page.locator('.settings')).toBeVisible();
   });
-  test('are always there on a phone, where nothing could bring them back', async ({ page }) => {
-    await createProject(page);
-    await left(page).click();
-    await right(page).click();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole('group', { name: '工具' })).toBeVisible();
-    await expect(page.locator('.settings')).toBeVisible();
-    await expect(left(page)).toBeHidden();
-  });
 });
 
 test('everything is dark, whatever the system prefers', async ({ page }) => {
@@ -243,5 +234,41 @@ test('Latin letters are in Times New Roman, Chinese in Kai, also in buttons and 
     const { family, size } = await page.locator(selector).first().evaluate((el) => ({ family: getComputedStyle(el).fontFamily, size: parseFloat(getComputedStyle(el).fontSize) }));
     expect(family, selector).toMatch(/^"Times New Roman", DFKai-SB/);
     expect(size, selector).toBeGreaterThanOrEqual(18);
+  }
+});
+
+test('with as many yarns as possible the line above the chart still shows everything', async ({ page }) => {
+  await createBlank(page);
+  for (let i = 1; i < 24; i++) await page.getByRole('button', { name: '新增線' }).click();
+  const line = page.getByRole('group', { name: '要畫的東西' });
+  await expect(line.getByRole('button', { name: /作畫$/ })).toHaveCount(24);
+  await expect(line.getByRole('button', { name: '擦掉' })).toBeInViewport({ ratio: 1 });
+  await expect(line.getByLabel('左右對稱')).toBeInViewport({ ratio: 1 });
+});
+
+test('there is nothing under the chart, and choosing things does not move it', async ({ page }) => {
+  await createProject(page);
+  const box = () => frame(page).boundingBox();
+  const before = (await box())!;
+  expect(before.y + before.height).toBeGreaterThan(page.viewportSize()!.height - 20);
+  const same = async (what: string) => expect(await box(), what).toEqual(before);
+  await page.getByRole('button', { name: '選取織圖上的 a' }).click();
+  await same('a block');
+  const actions = (await blocks(page).boundingBox())!;
+  expect(actions.y + actions.height).toBeLessThanOrEqual(before.y);
+  await page.getByRole('button', { name: '清除編輯' }).click();
+  await expect(page.getByText(/^已清除尺寸 S/)).toBeVisible();
+  await same('a message');
+  for (const mode of ['上色', '針法', '外形']) {
+    await goTo(page, mode);
+    await same(mode);
+    await useTool(page, '選取');
+    await page.mouse.move(before.x + before.width / 2 - 40, before.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(before.x + before.width / 2 + 40, before.y + 260, { steps: 3 });
+    await page.mouse.up();
+    await expect(page.getByRole('group', { name: '選取的範圍' })).toBeVisible();
+    await page.keyboard.press('Delete');
+    await same(`${mode}, an area`);
   }
 });

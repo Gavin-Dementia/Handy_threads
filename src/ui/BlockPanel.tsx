@@ -9,7 +9,7 @@ import { newId } from '../platform/id';
 import { BlockIcon } from './BlockIcon';
 import type { Question } from './editorState';
 import { TextField } from './fields';
-import { decodeImage, MAX_PICTURE_COLORS, sampleOf, settleColors, yarnsFromImage } from './image';
+import { colorsFromImage, decodeImage, MAX_PICTURE_COLORS, sampleOf, settleColors } from './image';
 import { NumberField } from './NumberField';
 import { PictureColors, PicturePreview, usePictureColors } from './PictureColors';
 
@@ -180,7 +180,7 @@ function Colors({ design, withPicture, busy }: Pick<Props, 'design' | 'withPictu
       <p className="hint">從圖片重新挑選線色，會換掉現在的線。開始修改格子或加入別的圖塊後，就不能再用。</p>
       <div className="auto-colors">
         <NumberField label="色數（1–12）" value={count} validate={(v) => (Number.isInteger(v) && v <= MAX_PICTURE_COLORS ? null : '請輸入 1 到 12 的整數')} onCommit={setCount} />
-        <button disabled={busy} onClick={() => withPicture(block.pictureId!, (d, image) => recolor(d, image, yarnsFromImage(image, count)))}>重新自動選色</button>
+        <button disabled={busy} onClick={() => withPicture(block.pictureId!, (d, image) => { const { yarns, colors } = colorsFromImage(image, count); return recolor(d, image, yarns, colors); })}>重新自動選色</button>
       </div>
     </section>
   );

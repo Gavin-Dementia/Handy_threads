@@ -36,6 +36,8 @@ test('a project made on a computer opens on a phone unchanged', async ({ page, b
   await other.getByLabel('匯入作品檔').setInputFiles({ name: '圍巾.json', mimeType: 'application/json', buffer });
   await other.getByRole('button', { name: '開啟 圍巾' }).click();
   await expect(other.getByRole('heading', { name: /第 6 行/ })).toBeVisible();
+  // The same browser with a large window shows the colours
+  await other.setViewportSize({ width: 1280, height: 844 });
   await goTo(other, '上色');
   expect(await counts(other)).toEqual(original);
   await phone.close();

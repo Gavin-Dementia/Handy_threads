@@ -5,15 +5,12 @@ import { DesignView } from './DesignView';
 import { downloadProject } from './download';
 import { editorReducer, initialState } from './editorState';
 import { KnitPage } from './KnitPage';
+import { usePhone } from './usePhone';
 import { useSidebars } from './sidebars';
 import { useAutosave } from './useAutosave';
 import { DEFAULT_VIEWS, MODES, type Mode } from './modes';
 
 const STATUS = { saved: '已儲存', saving: '儲存中…', failed: '儲存失敗', conflict: '沒有儲存' };
-
-/** A blank chart nobody has drawn on or knitted yet; there is nothing to follow, only to draw. */
-const isUntouched = ({ design, progress }: Project) =>
-  design.source === 'blank' && [design.blocks, design.paint, design.shapes, design.stitches, progress].every((x) => Object.keys(x).length === 0);
 
 /** A window with one side marked, filled while that side is open. */
 const BarIcon = ({ side, open }: { side: 'left' | 'right'; open: boolean }) => (
@@ -28,7 +25,9 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   const { project } = state;
   const { status } = useAutosave(project, platform.store);
   const [chosenSize, setSizeId] = useState(project.design.sizes[0].id);
-  const [page, setPage] = useState<Mode | 'knit'>(() => (matchMedia('(max-width: 759px)').matches && !isUntouched(initial) ? 'knit' : initial.design.source === 'blank' ? 'stitch' : 'picture'));
+  const [chosenPage, setPage] = useState<Mode | 'knit'>(initial.design.source === 'blank' ? 'stitch' : 'picture');
+  const phone = usePhone();
+  const page = phone ? 'knit' : chosenPage;
   // Kept here, so that a look at the knitting view does not reset them.
   const [centred, setCentred] = useState(false);
   const [views, setViews] = useState(DEFAULT_VIEWS);
@@ -65,10 +64,12 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
           {status === 'failed' ? '立即匯出作品檔' : '匯出作品檔'}
         </button>
       </header>
-      <div className="segmented pages" role="group" aria-label="模式">
-        {MODES.map(([id, label]) => <button key={id} aria-pressed={page === id} onClick={() => setPage(id)}>{label}</button>)}
-        <button aria-pressed={page === 'knit'} onClick={() => setPage('knit')}>照著織</button>
-      </div>
+      {!phone && (
+        <div className="segmented pages" role="group" aria-label="模式">
+          {MODES.map(([id, label]) => <button key={id} aria-pressed={page === id} onClick={() => setPage(id)}>{label}</button>)}
+          <button aria-pressed={page === 'knit'} onClick={() => setPage('knit')}>照著織</button>
+        </div>
+      )}
       {status === 'failed' && (
         <p role="alert" className="error banner">瀏覽器沒有存下最新的修改，可能是空間不足。請立即匯出作品檔，以免遺失。</p>
       )}

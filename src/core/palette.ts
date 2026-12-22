@@ -58,3 +58,10 @@ export function extractPalette(image: RgbaImage, count: number): Rgb[] {
     .sort((a, b) => b.length - a.length)
     .map((g) => mean(g.map((m) => rgbs[m])).map(Math.round) as Rgb);
 }
+
+/** Whether a picture had its background removed. A few clear pixels at a soft edge do not count. */
+export function isCutOut({ width, height, data }: RgbaImage): boolean {
+  let clear = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 128) clear++;
+  return clear > width * height * 0.02;
+}

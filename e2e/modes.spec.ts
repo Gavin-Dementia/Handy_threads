@@ -182,7 +182,7 @@ test('warns in every mode when a block no longer fits', async ({ page }) => {
   await expect(page.getByText(/圖塊超出織片/)).toBeVisible();
 });
 
-for (const width of [360, 390, 600, 800]) {
+for (const width of [800, 1000]) {
   test(`the display menu stays inside a ${width} px window with any number of sizes`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await createBlank(page);
@@ -198,24 +198,6 @@ for (const width of [360, 390, 600, 800]) {
     }
   });
 }
-
-test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test('all modes and the display menu fit', async ({ page }) => {
-    const fits = async (what: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth), what).toBeLessThanOrEqual(390);
-    await createProject(page);
-    for (const mode of ['圖片', '上色', '針法', '外形']) {
-      await goTo(page, mode);
-      await fits(mode);
-      const menu = await openDisplay(page);
-      await fits(`${mode} menu`);
-      const box = (await menu.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(390);
-      await page.keyboard.press('Escape');
-    }
-  });
-});
 
 test('clearing takes away what this mode drew on this size; starting over empties everything after asking', async ({ page }) => {
   await createBlank(page);

@@ -8,7 +8,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 |---|---|---|
 | `src/core/` | 針數、排版、轉格子、外形、針法、用線量 | 純計算，只能引用同資料夾，不碰畫面和瀏覽器 |
 | `src/platform/` | 儲存和離線 | 只提供接口和實作 |
-| `src/ui/` | 畫面。設計針對電腦，「照著織」電腦和手機都要好用 | 不直接建立儲存，由 `src/main.tsx` 傳入 |
+| `src/ui/` | 畫面。設計只在電腦上；手機（`usePhone.ts`）只有作品列表和「照著織」 | 不直接建立儲存，由 `src/main.tsx` 傳入 |
 | `e2e/` | 瀏覽器測試 | |
 
 `src/architecture.test.ts` 會檢查這些規則。

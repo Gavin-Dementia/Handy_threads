@@ -1,8 +1,9 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { countsFor } from '../core/convert';
 import { gridSize, validateSize } from '../core/gauge';
+import { isCutOut } from '../core/palette';
 import type { Design, RgbaImage } from '../core/types';
-import { asLargeAsFits, cropToDataUrl, decodeImage, firstSizes, loadImage, roomyWidth, sampleOf, type Crop, type Fabric, type ImportChoice } from './image';
+import { asLargeAsFits, cropToDataUrl, decodeImage, firstSizes, groundFor, loadImage, roomyWidth, sampleOf, type Crop, type Fabric, type ImportChoice } from './image';
 import { NumberField } from './NumberField';
 import { PictureColors, PicturePreview, usePictureColors } from './PictureColors';
 
@@ -28,7 +29,7 @@ type Handle = (typeof HANDLES)[number];
 type Drag = { kind: Handle; startX: number; startY: number; crop: Crop };
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-export function ImageImport({ title, nameLabel, size, onSize, severalSizes, design, onDone, onCancel }: Props) {
+export function ImageImport({ title, nameLabel, size, onSize, severalSizes, design: given, onDone, onCancel }: Props) {
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [crop, setCrop] = useState<Crop>({ x: 0, y: 0, width: 1, height: 1 });
   const [name, setName] = useState('');
@@ -41,6 +42,11 @@ export function ImageImport({ title, nameLabel, size, onSize, severalSizes, desi
   // Looking for colours again takes a moment, so dragging the frame does not wait for it.
   const settledCrop = useDeferredValue(crop);
   const sample = useMemo(() => bitmap && sampleOf(bitmap, settledCrop), [bitmap, settledCrop]);
+  const bare = given.yarns.length === 0 && sample !== null && isCutOut(sample);
+  // Kept while cropping, so that the choices for its yarn stay valid.
+  const design = useMemo(() => (bare ? { ...given, yarns: groundFor(sample!) } : given),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only whether the background is gone matters
+    [given, bare]);
   const colors = usePictureColors(sample, design);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -116,7 +122,7 @@ export function ImageImport({ title, nameLabel, size, onSize, severalSizes, desi
       const url = await cropToDataUrl(bitmap!, crop);
       const image = await loadImage(url);
       if (!open.current) return;
-      await onDone(url, image, { given: name.trim(), fileName }, { widthCm, sameSize, clean, picks: colors.picks });
+      await onDone(url, image, { given: name.trim(), fileName }, { widthCm, sameSize, clean, picks: colors.picks, ground: design.yarns });
     } catch {
       setError('處理圖片時發生問題，請換一張較小的圖片再試');
       setBusy(false);
@@ -137,31 +143,41 @@ export function ImageImport({ title, nameLabel, size, onSize, severalSizes, desi
         選擇圖片
         <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void choose(e.target.files?.[0])} />
       </label>
+      <p className="hint">
+        建議用已經去背的圖案（透明背景的 PNG 或 WebP）：透明的地方不會變成格子，會直接露出織片，圖案的邊緣也比較乾淨。
+        {given.yarns.length > 0 && '沒有去背時，可以在預覽下方把背景的顏色選成「不要（透明）」。'}
+      </p>
       {error && <p role="alert" className="error">{error}</p>}
       {bitmap && (
         <>
           <div className="pictures">
-            <div className="crop" data-testid="crop-area" style={asLargeAsFits(bitmap.width / bitmap.height)}>
-              <canvas ref={preview} />
-              <div
-                className="crop-box"
-                style={{
-                  left: percent(crop.x, bitmap.width), top: percent(crop.y, bitmap.height),
-                  width: percent(crop.width, bitmap.width), height: percent(crop.height, bitmap.height),
-                }}
-              >
-                {HANDLES.map((c) => (
-                  <span key={c} className={`handle ${c}`} onPointerDown={(e) => startDrag(c, e)} {...dragProps} />
-                ))}
+            <div>
+              <div className="crop" data-testid="crop-area" style={asLargeAsFits(bitmap.width / bitmap.height)}>
+                <canvas ref={preview} />
+                <div
+                  className="crop-box"
+                  style={{
+                    left: percent(crop.x, bitmap.width), top: percent(crop.y, bitmap.height),
+                    width: percent(crop.width, bitmap.width), height: percent(crop.height, bitmap.height),
+                  }}
+                >
+                  {HANDLES.map((c) => (
+                    <span key={c} className={`handle ${c}`} onPointerDown={(e) => startDrag(c, e)} {...dragProps} />
+                  ))}
+                </div>
+              </div>
+              <div className="fields">
+                <NumberField label="裁切左邊" rule="nonNegative" value={crop.x} onCommit={(x) => updateCrop({ ...crop, x })} suffix="px" />
+                <NumberField label="裁切上邊" rule="nonNegative" value={crop.y} onCommit={(y) => updateCrop({ ...crop, y })} suffix="px" />
+                <NumberField label="裁切寬度" value={crop.width} onCommit={(width) => updateCrop({ ...crop, width })} suffix="px" />
+                <NumberField label="裁切高度" value={crop.height} onCommit={(height) => updateCrop({ ...crop, height })} suffix="px" />
               </div>
             </div>
-            {sample && colors.picks.length > 0 && <PicturePreview image={sample} picks={colors.picks} design={design} counts={counts} clean={clean} />}
-          </div>
-          <div className="fields">
-            <NumberField label="裁切左邊" rule="nonNegative" value={crop.x} onCommit={(x) => updateCrop({ ...crop, x })} suffix="px" />
-            <NumberField label="裁切上邊" rule="nonNegative" value={crop.y} onCommit={(y) => updateCrop({ ...crop, y })} suffix="px" />
-            <NumberField label="裁切寬度" value={crop.width} onCommit={(width) => updateCrop({ ...crop, width })} suffix="px" />
-            <NumberField label="裁切高度" value={crop.height} onCommit={(height) => updateCrop({ ...crop, height })} suffix="px" />
+            <div>
+              {sample && colors.picks.length > 0 && <PicturePreview image={sample} picks={colors.picks} design={design} counts={counts} clean={clean} />}
+              <label className="check"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />清除孤立針</label>
+              <PictureColors colors={colors} design={design} />
+            </div>
           </div>
           <label className="field">
             {nameLabel}
@@ -194,8 +210,6 @@ export function ImageImport({ title, nameLabel, size, onSize, severalSizes, desi
           <div className="fields">
             <NumberField label={`圖案寬度（尺寸 ${size.name}）`} value={widthCm} onCommit={setWidth} suffix="cm" />
           </div>
-          <label className="check"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />清除孤立針</label>
-          <PictureColors colors={colors} design={design} />
           <p className="hint">寬度和顏色之後都能再改。</p>
         </>
       )}

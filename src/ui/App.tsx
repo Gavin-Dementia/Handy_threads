@@ -6,6 +6,7 @@ import { EditorPage } from './EditorPage';
 import { loadImage } from './image';
 import { NewProject } from './NewProject';
 import { ProjectList } from './ProjectList';
+import { usePhone } from './usePhone';
 import './styles.css';
 
 /** The address after # decides the page, so reloading and the Back button work. */
@@ -23,9 +24,10 @@ const go = (hash: string) => { location.hash = hash; };
 export function App({ platform }: { platform: Platform }) {
   const { store } = platform;
   const hash = useHash();
+  const phone = usePhone();
   const id = hash.startsWith('#p/') ? hash.slice(3) : null;
 
-  if (hash === '#new') {
+  if (hash === '#new' && !phone) {
     return (
       <NewProject
         onCancel={() => go('')}
@@ -37,7 +39,7 @@ export function App({ platform }: { platform: Platform }) {
     );
   }
   if (id) return <OpenProject key={id} id={id} platform={platform} />;
-  return <ProjectList store={store} onOpen={(p) => go(`p/${p}`)} onNew={() => go('new')} />;
+  return <ProjectList store={store} onOpen={(p) => go(`p/${p}`)} onNew={phone ? undefined : () => go('new')} />;
 }
 
 /** Brings a project from an older release up to date. Nothing is stored until something is changed. */

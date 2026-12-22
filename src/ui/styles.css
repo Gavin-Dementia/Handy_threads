@@ -59,6 +59,7 @@ input[aria-invalid=true] { border-color: var(--alert); }
 /* The picture and what becomes of it, side by side where there is room. */
 .pictures { --picture-height: 60vh; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; margin: 18px 0 12px; align-items: start; }
 .crop { position: relative; }
+.crop + .fields { margin-top: 16px; }
 .crop canvas { display: block; width: 100%; height: 100%; background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 / 16px 16px; }
 .crop-box { position: absolute; border: 2px solid #fff; outline: 1px solid #000; box-shadow: 0 0 0 1px #000 inset; }
 .handle { position: absolute; width: 36px; height: 36px; touch-action: none; }
@@ -97,13 +98,30 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .whole nav a { display: block; padding: 10px 0; color: inherit; overflow-wrap: anywhere; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .toolbar .segmented { margin: 0; }
+.fabric-size { margin-bottom: 4px; }
 .fabric-size .field { display: flex; align-items: center; gap: 6px; margin: 0; font-size: inherit; }
-.fabric-size input { width: 72px !important; }
+.fabric-size input { width: 60px !important; }
 .zoom { display: flex; gap: 4px; margin-left: auto; }
-.swatch { width: 40px; padding: 0; border-color: var(--muted); }
+.swatch { width: 34px; padding: 0; border-color: var(--muted); }
 /* A dark and a light ring, so that it shows on yarn of any colour. */
 .swatch[aria-pressed=true] { border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--bg); }
-.chart-scroll { height: calc(100dvh - 300px); min-height: 320px; overflow: auto; scrollbar-width: none; background: #141414; margin-bottom: 8px; touch-action: pan-x pan-y; }
+/* One line whatever is in hand; a long one scrolls sideways. */
+.options { height: 44px; margin-bottom: 8px; overflow: auto hidden; scrollbar-width: thin; display: flex; align-items: center; }
+.options .toolbar { flex-wrap: nowrap; gap: 4px; margin: 0; }
+.options .toolbar > *, .options > .hint { flex: none; margin: 0; white-space: nowrap; }
+.options .check { margin-left: 8px; }
+/* Many yarns get narrower before anything has to scroll. */
+.options .toolbar { flex: 1; }
+.options .toolbar > .swatch { flex: 0 1 34px; min-width: 16px; }
+.canvas-area { position: relative; flex: 1 0 320px; min-height: 320px; }
+.canvas-area > p, .canvas-notes p { margin: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.canvas-area > p { position: absolute; left: 10px; bottom: 10px; }
+.canvas-notes { position: absolute; left: 10px; top: 10px; right: 10px; display: grid; gap: 6px; justify-items: start; pointer-events: none; }
+.about p { font-size: 16px; }
+.about p:last-child { margin: 0; }
+.found-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.found-colors i { width: 28px; height: 28px; border: 1px solid var(--ink); border-radius: 4px; }
+.chart-scroll { overflow: auto; scrollbar-width: none; background: #141414; touch-action: pan-x pan-y; }
 .chart-space { margin: 0 auto; }
 .chart-space canvas { display: block; position: sticky; left: 0; top: 0; }
 .painting { cursor: crosshair; }
@@ -111,40 +129,35 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .draggable { cursor: grab; }
 .dragging { cursor: grabbing; }
 /* On a computer the page itself never scrolls: a column that ended early would leave a hole. */
-@media (min-width: 760px) {
-  .on-design { height: 100dvh; display: flex; flex-direction: column; }
-  .on-design > * { flex: none; }
-  .on-design > .design { flex: 1; min-height: 0; align-items: stretch; }
-  .on-design :is(button, .file) { min-height: 36px; padding-block: 5px; }
-  .stage .toolbar button { padding-inline: 8px; }
-  .on-design .top { padding-block: 4px; }
-  .stage, .design > .tools, .mode-settings, .whole { overflow-y: auto; overscroll-behavior: contain; }
-  .stage { padding: 8px 12px; }
-  .on-design .chart-scroll { height: calc(100dvh - 250px); }
-  /* Bars at the sides like in VS Code, each of which can be hidden. */
-  .design > .tools { flex: none; flex-flow: column nowrap; width: 100px; margin: 0; background: var(--bar); border-right: 1px solid var(--line); }
-  .design > .tools button { flex: none; min-height: 42px; border-width: 0 0 0 3px; border-color: transparent; background: transparent; color: var(--muted); }
-  .design > .tools button:hover { color: var(--ink); background: var(--control); }
-  .design > .tools button[aria-pressed=true] { border-color: var(--red); background: var(--control); color: #fff; }
-  .settings { flex: none; width: 370px; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; background: var(--bar); border-left: 1px solid var(--line); }
-  .no-left > .tools, .no-right > .settings { display: none; }
-  .mode-settings { flex: 1; min-height: 0; }
-  .whole { flex: none; max-height: 70%; }
-}
-@media (min-width: 760px) and (max-width: 1100px) { .settings { width: 320px; } }
-@media (max-width: 759px) {
-  .design { flex-direction: column; padding: 12px; }
-  .bar-switches { display: none; }
-  .chart-scroll { height: 55dvh; }
-  .zoom { margin-left: 0; }
-}
+.on-design { height: 100dvh; display: flex; flex-direction: column; }
+.on-design > * { flex: none; }
+.on-design > .design { flex: 1; min-height: 0; align-items: stretch; }
+.on-design :is(button, .file) { min-height: 36px; padding-block: 5px; }
+.stage .toolbar button { padding-inline: 8px; }
+.on-design .top { padding-block: 4px; }
+.stage, .design > .tools, .mode-settings, .whole { overflow-y: auto; overscroll-behavior: contain; }
+.stage { display: flex; flex-direction: column; padding: 8px 12px; }
+.stage > * { flex: none; }
+.stage > .canvas-area { flex: 1 0 320px; }
+.on-design .chart-scroll { height: 100%; }
+/* Bars at the sides like in VS Code, each of which can be hidden. */
+.design > .tools { flex: none; flex-flow: column nowrap; width: 100px; margin: 0; background: var(--bar); border-right: 1px solid var(--line); }
+.design > .tools button { flex: none; min-height: 42px; border-width: 0 0 0 3px; border-color: transparent; background: transparent; color: var(--muted); }
+.design > .tools button:hover { color: var(--ink); background: var(--control); }
+.design > .tools button[aria-pressed=true] { border-color: var(--red); background: var(--control); color: #fff; }
+.settings { flex: none; width: 370px; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; background: var(--bar); border-left: 1px solid var(--line); }
+.no-left > .tools, .no-right > .settings { display: none; }
+.mode-settings { flex: 1; min-height: 0; }
+.whole { flex: none; max-height: 70%; }
+.about { flex: none; margin: 0; max-height: 40%; overflow-y: auto; }
+@media (max-width: 1100px) { .settings { width: 320px; } }
 
 .pages { margin: 0; }
 .pages button { border-radius: 0 !important; border-width: 2px 0 1px; border-color: transparent transparent var(--line); background: var(--bar); color: var(--muted); }
 .pages button[aria-pressed=true] { border-color: var(--red) transparent transparent; background: var(--bg); color: #fff; }
 .on-knit { height: 100dvh; display: flex; flex-direction: column; }
 .knit { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px; width: 100%; max-width: 900px; margin: 0 auto; }
-.knit .chart-scroll { flex: 1; height: auto; min-height: 80px; }
+.knit .chart-scroll { flex: 1; min-height: 80px; margin-bottom: 8px; }
 .back-to-row { position: relative; height: 0; }
 .back-to-row button { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); white-space: nowrap; box-shadow: 0 2px 10px rgb(0 0 0 / .35); }
 .row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }

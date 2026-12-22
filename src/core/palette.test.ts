@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { extractPalette } from './palette';
+import { extractPalette, isCutOut } from './palette';
 import type { RgbaImage } from './types';
 
 function image(colors: [number, number, number, number][]): RgbaImage {
@@ -32,4 +32,13 @@ test('limits the count to 1–12', () => {
 test('ignores transparent pixels and survives an empty image', () => {
   expect(extractPalette(image([R, [0, 255, 0, 0]]), 4)).toEqual([[255, 0, 0]]);
   expect(extractPalette(image([[0, 0, 0, 0]]), 4)).toEqual([[255, 255, 255]]);
+});
+
+test('tells a picture with its background removed from one with a soft edge', () => {
+  const picture = (clear: number) => ({
+    width: 100, height: 1, data: Uint8ClampedArray.from({ length: 400 }, (_, i) => (i % 4 === 3 && i / 4 < clear ? 0 : 255)),
+  });
+  expect(isCutOut(picture(0))).toBe(false);
+  expect(isCutOut(picture(1))).toBe(false);
+  expect(isCutOut(picture(30))).toBe(true);
 });
