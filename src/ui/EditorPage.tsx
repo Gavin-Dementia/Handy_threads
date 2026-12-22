@@ -4,11 +4,13 @@ import type { Project, RgbaImage } from '../core/types';
 import { estimateYarn, findLongFloats } from '../core/yarn';
 import type { Platform, ProjectSummary } from '../platform/types';
 import { ChartCanvas, type Brush } from './ChartCanvas';
-import { downloadProject } from './download';
+import { downloadBlob, downloadProject, safeFilename } from './download';
 import { editorReducer, initialState, type EditorAction, type EditorState } from './editorState';
+import { chartToPng } from './exportChart';
 import { TextField, toHex } from './fields';
 import { ImageImport } from './ImageImport';
 import { KnitPage } from './KnitPage';
+import { PrintView } from './PrintView';
 import { SettingsPanel } from './SettingsPanel';
 import { useAutosave } from './useAutosave';
 import { useChart, useImage } from './useChart';
@@ -93,6 +95,8 @@ function DesignView({ state, dispatch, image, platform, sizeId, onSize }: ViewPr
   const [tool, setTool] = useState<Tool>('move');
   const [chosenYarn, setYarn] = useState(0);
   const [stroke, setStroke] = useState<CellPosition[]>([]);
+  const [printing, setPrinting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const yarn = Math.min(chosenYarn, design.yarns.length - 1);
   const size = design.sizes.find((s) => s.id === sizeId)!;
@@ -145,6 +149,15 @@ function DesignView({ state, dispatch, image, platform, sizeId, onSize }: ViewPr
         .map((e) => `尺寸 ${s.name}：${design.yarns[e.yarnIndex].name} 不足 ${Math.ceil(e.shortageM)} m`),
     );
   }, [design, image, sizeId]);
+
+  async function exportPng() {
+    setExportFailed(false);
+    try {
+      downloadBlob(await chartToPng(grid, design, symbols), `${safeFilename(`${project.name}-${size.name}`)}.png`);
+    } catch {
+      setExportFailed(true);
+    }
+  }
 
   return (
     <div className="design">
@@ -215,8 +228,17 @@ function DesignView({ state, dispatch, image, platform, sizeId, onSize }: ViewPr
           <button disabled={past.length === 0} onClick={() => dispatch({ type: 'undo' })}>復原</button>
           <button disabled={future.length === 0} onClick={() => dispatch({ type: 'redo' })}>重做</button>
           {project.previousDesign && <button onClick={() => dispatch({ type: 'restorePrevious' })}>還原上一版</button>}
+          <button onClick={() => void exportPng()}>匯出 PNG</button>
+          <button onClick={() => { setExportFailed(false); setPrinting(true); }} disabled={printing}>列印</button>
         </div>
 
+        {exportFailed && <p role="alert" className="error">無法產生圖片，裝置的記憶體可能不足。</p>}
+        {printing && (
+          <PrintView
+            project={project} size={size} grid={grid}
+            onDone={(failure) => { setPrinting(false); setExportFailed(failure); }}
+          />
+        )}
         <p><span>織片 {layout.cols} 針 × {layout.rows} 行</span>　<span>圖案 {layout.motifCols} 針 × {layout.motifRows} 行</span></p>
         {layout.overflow && <p className="warning">圖案超出織片，超出的部分不會織到。請縮小圖案或調整位置。</p>}
         {layout.oddMargin && <p className="warning">左右留白相差 1 針，多的一針在右邊。織片寬度加或減 1 針就能對稱。</p>}

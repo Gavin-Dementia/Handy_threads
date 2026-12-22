@@ -114,3 +114,12 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; paddin
 .row-actions .field { margin: 0; }
 .row-actions .next { min-height: 64px; font-size: 22px; font-weight: 700; }
 @media (max-width: 759px) { .top { gap: 8px; padding: 4px 12px; font-size: 14px; } .top h1 { font-size: 17px; } }
+
+.print-view { display: none; }
+@media print {
+  body:has(.print-view) #root { display: none; }
+  .print-view { display: block; color: #000; background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .print-view img { max-width: 100%; max-height: 78vh; }
+  .print-view ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .print-view i { display: inline-block; width: 14px; height: 14px; border: 1px solid #000; }
+}
