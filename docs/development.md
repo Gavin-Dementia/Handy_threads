@@ -41,6 +41,8 @@
 
 先確認授權允許公開發布，再加到 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 
+`docs/superpowers/` 是各功能的設計和實作計畫，完成後只作歷史紀錄，不再更新。
+
 ## 更新文件
 
 | 發生什麼 | 改哪裡 |

@@ -1,6 +1,28 @@
 # 織圖工具
 
-棒針織圖的網頁工具。把圖片轉成織圖，或從空白織圖開始畫。替每個尺寸算出針數、行數和用線量，也能畫針法符號。電腦用來設計，手機用來照著織。
+棒針織圖的網頁工具。把圖片轉成織圖，或從空白開始畫。電腦用來設計，手機用來照著織。
+
+![把貓咪圖案轉成 80 針 × 112 行的織圖](docs/images/design.png)
+
+- **圖片轉織圖**：自動挑線色，算出每個尺寸的針數和行數。
+- **編輯**：圖案可以複製、鏡像、旋轉，也能一格一格修改。
+- **針法**：美式、俄式、日式符號，包含麻花和蕾絲。
+- **用線量**：估算每種線要多少公尺，提醒太長的渡線。
+- **不上傳**：圖片和作品都留在自己的裝置上。
+
+## 畫面
+
+**匯入圖片**：裁切、選線色，旁邊直接看結果。
+
+![匯入圖片的畫面，左邊裁切，右邊是轉成格子的預覽](docs/images/import.png)
+
+**畫針法**：麻花、蕾絲和上針，用符號顯示。
+
+![針法模式，織圖上有麻花和蕾絲符號](docs/images/stitches.png)
+
+**照著織**：手機上看目前這一行要織什麼，織完按「+1 行」。
+
+<img src="docs/images/phone.png" alt="手機上的照著織，標出目前的行和每種線的針數" width="300">
 
 ## 開始使用
 
@@ -11,23 +33,13 @@ npm install
 npm run dev
 ```
 
-- **電腦**：開啟終端機顯示的 `Local` 網址。
-- **手機**：連同一個 Wi-Fi，開啟 `Network` 網址，例如 `http://192.168.1.10:5173`。打不開時，檢查 Windows 防火牆是否允許 Node.js 使用私人網路。
+電腦開啟終端機顯示的 `Local` 網址。手機連同一個 Wi-Fi，開啟 `Network` 網址。
 
 > 作品只存在當下的瀏覽器裡，清除瀏覽資料會一起刪掉。請定期按「匯出作品檔」備份。
 
-## 文件
+## 更多說明
 
-| 想知道什麼 | 看這裡 |
-|---|---|
-| 怎麼操作 | [docs/guide.md](docs/guide.md) |
-| 針法符號：美式、俄式、日式 | [docs/symbols.md](docs/symbols.md) |
-| 接下來要做什麼 | [docs/todo.md](docs/todo.md) |
-| 已知問題和限制 | [docs/issue.md](docs/issue.md) |
-| 改過什麼 | [docs/changelog.md](docs/changelog.md) |
-| 為什麼這樣設計 | [docs/decisions.md](docs/decisions.md) |
-| 程式怎麼分工、資料怎麼存 | [docs/architecture.md](docs/architecture.md) |
-| 怎麼測試、怎麼新增功能 | [docs/development.md](docs/development.md) |
-| 第三方授權 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
-
-`docs/superpowers/` 是各功能的設計和實作計畫，完成後只作歷史紀錄，不再更新。
+- **使用**：[操作說明](docs/guide.md)、[針法符號](docs/symbols.md)、[已知問題](docs/issue.md)
+- **進度**：[更新紀錄](docs/changelog.md)、[待辦](docs/todo.md)
+- **開發**：[開發說明](docs/development.md)、[程式架構](docs/architecture.md)、[設計決定](docs/decisions.md)
+- **授權**：[第三方授權](THIRD_PARTY_NOTICES.md)
