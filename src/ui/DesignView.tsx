@@ -219,10 +219,14 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
 
       <main className="stage">
         {pending && (
-          <section className="panel ask" role="alertdialog" aria-label="手動修改會失效">
-            <p>這個變更會讓針數或圖案改變，手動修過的格子或針法符號無法對上，需要重新轉換。目前的版本會保留，之後可以還原。</p>
+          <section className="panel ask" role="alertdialog" aria-label={pending.reason === 'cut' ? '會切掉畫過的部分' : '手動修改會失效'}>
+            <p>
+              {pending.reason === 'cut'
+                ? '改小後，上方或左邊有畫過的部分會被切掉。目前的版本會保留，之後可以還原。'
+                : '這個變更會讓針數或圖案改變，手動修過的格子或針法符號無法對上，需要重新轉換。目前的版本會保留，之後可以還原。'}
+            </p>
             <div className="actions">
-              <button className="primary" onClick={() => dispatch({ type: 'confirmPending' })}>重新轉換</button>
+              <button className="primary" onClick={() => dispatch({ type: 'confirmPending' })}>{pending.reason === 'cut' ? '切掉' : '重新轉換'}</button>
               <button onClick={() => dispatch({ type: 'cancelPending' })}>取消</button>
             </div>
           </section>

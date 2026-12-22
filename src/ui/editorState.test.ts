@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { resizeBlank } from '../core/blank';
 import { setCells } from '../core/chart';
+import { gridSize } from '../core/gauge';
 import { applyInk } from '../core/layers';
-import { makeDesign, makeProject } from '../core/testing';
+import { makeBlankDesign, makeDesign, makeProject } from '../core/testing';
 import type { Design } from '../core/types';
 import { editorReducer, initialState, type EditorState } from './editorState';
 
@@ -45,6 +47,7 @@ describe('changes that would lose manual edits', () => {
     const { s, p } = pending();
     expect(p.project).toBe(s.project);
     expect(p.pending?.staleKeys).toEqual(['s']);
+    expect(p.pending?.reason).toBe('convert');
   });
   test('cancelling changes nothing', () => {
     const { s, p } = pending();
@@ -117,4 +120,37 @@ test('a neckline is stretched to the new stitch count without a question', () =>
   const next = apply(s, { ...d, gauge: { stitchesPer10cm: 10, rowsPer10cm: 28 } });
   expect(next.pending).toBeNull();
   expect(Object.keys(next.project.design.shapes.s.marks['0'])).toHaveLength(40);
+});
+
+describe('resizing a blank chart', () => {
+  /** Another yarn in the top row. */
+  const painted = () => setCells(makeBlankDesign(), 's', [{ col: 5, row: 0 }], 1);
+  const resize = (s: EditorState, cols: number, rows: number) => apply(s, resizeBlank(s.project.design, 's', cols, rows));
+  const rows = (s: EditorState) => gridSize(s.project.design.sizes[0], s.project.design.gauge).rows;
+
+  test('applies at once when nothing is cut off, and one undo brings everything back', () => {
+    const s = start(painted());
+    const bigger = resize(s, 40, 50);
+    expect(bigger.pending).toBeNull();
+    expect(rows(bigger)).toBe(50);
+    expect(editorReducer(bigger, { type: 'undo' }).project.design).toEqual(s.project.design);
+  });
+  test('asks before cutting off what was drawn', () => {
+    const s = start(painted());
+    const asked = resize(s, 40, 39);
+    expect(asked.project).toBe(s.project);
+    expect(asked.pending?.reason).toBe('cut');
+    expect(editorReducer(asked, { type: 'cancelPending' })).toEqual(s);
+  });
+  test('keeps the old version after cutting', () => {
+    const s = start(painted());
+    const cut = editorReducer(resize(s, 40, 39), { type: 'confirmPending' });
+    expect(cut.pending).toBeNull();
+    expect(rows(cut)).toBe(39);
+    expect(cut.project.previousDesign).toEqual(s.project.design);
+    expect(editorReducer(cut, { type: 'undo' }).project.design).toEqual(s.project.design);
+  });
+  test('keeps the row counter when rows are added', () => {
+    expect(resize(start(painted(), { s: 12 }), 40, 50).project.progress).toEqual({ s: 12 });
+  });
 });

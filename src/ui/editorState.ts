@@ -1,3 +1,4 @@
+import { cutsDrawing } from '../core/blank';
 import { dropEdits, staleEditKeys } from '../core/chart';
 import { gridSize } from '../core/gauge';
 import { fitShapes } from '../core/layers';
@@ -15,8 +16,11 @@ export interface EditorState {
   project: Project;
   past: Snapshot[];
   future: Snapshot[];
-  /** A change that would lose manual edits, waiting for an answer. */
-  pending: { design: Design; staleKeys: string[] } | null;
+  /**
+   * A change that would lose manual edits, waiting for an answer: either the picture
+   * has to be converted again, or resizing a blank chart cuts off something drawn.
+   */
+  pending: { design: Design; staleKeys: string[]; reason: 'convert' | 'cut' } | null;
   /** The last change was turned down because a chart would be too large. */
   refused: boolean;
 }
@@ -80,9 +84,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   switch (action.type) {
     case 'applyDesign': {
       if (validateDesign(action.design)) return { ...state, refused: true };
+      if (action.design.source === 'blank' && cutsDrawing(project.design, action.design)) {
+        return { ...state, refused: false, pending: { design: action.design, staleKeys: [], reason: 'cut' } };
+      }
       const staleKeys = staleEditKeys(project.design, action.design);
       return staleKeys.length > 0
-        ? { ...state, refused: false, pending: { design: action.design, staleKeys } }
+        ? { ...state, refused: false, pending: { design: action.design, staleKeys, reason: 'convert' } }
         : commit(state, { ...project, design: fitShapes(action.design) });
     }
     case 'confirmPending':
