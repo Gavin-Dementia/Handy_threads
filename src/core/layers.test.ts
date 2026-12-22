@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { buildChart, dropEdits, staleEditKeys } from './chart';
 import { NO_STITCH } from './grid';
-import { applyInk, copyShapeToAll, fitShapes, type Ink } from './layers';
+import { applyInk, copyShapeToAll, fitShapes, toggleHighlight, type Ink } from './layers';
 import { makeDesign } from './testing';
 import type { Design, RgbaImage } from './types';
 
@@ -96,4 +96,26 @@ describe('stitch symbols', () => {
 test('yarn ink paints colours, also mirrored', () => {
   const d = applyInk(makeDesign(), 's', [c(0, 0)], { kind: 'yarn', index: 1 }, { mirror: true });
   expect([cell(d, 0, 0), cell(d, 79, 0), cell(d, 1, 0)]).toEqual([1, 1, 0]);
+});
+
+describe('highlight', () => {
+  const lit = (d: Design, id = 's') => chart(d, id).highlight?.reduce((n, x) => n + x, 0) ?? 0;
+  test('is switched per part, and a second time switches it off', () => {
+    const part = [c(1, 1), c(2, 1)];
+    const on = toggleHighlight(makeDesign(), 's', part);
+    expect(on.outline).toBe('picked');
+    expect(lit(on)).toBe(2);
+    expect(chart(on).highlight![80 + 1]).toBe(1);
+    expect(lit(toggleHighlight(on, 's', part))).toBe(0);
+  });
+  test('a partly lit area becomes fully lit', () => {
+    const d = toggleHighlight(toggleHighlight(makeDesign(), 's', [c(1, 1)]), 's', [c(1, 1), c(2, 1)]);
+    expect(lit(d)).toBe(2);
+  });
+  test('belongs to one size and follows a new stitch count', () => {
+    const half = Array.from({ length: 40 * 112 }, (_, i) => c(i % 40, Math.floor(i / 40)));
+    const d = toggleHighlight(makeDesign(), 's', half);
+    expect(lit(d, 'l')).toBe(0);
+    expect(lit(fitShapes({ ...d, gauge: thick }))).toBe(28 * 80);
+  });
 });

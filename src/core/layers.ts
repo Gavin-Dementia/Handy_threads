@@ -125,20 +125,42 @@ function resample(layer: SizeLayer<1>, cols: number, rows: number): SizeLayer<1>
   return { cols, rows, marks };
 }
 
-/** Brings every fabric shape in line with the current stitch counts. */
-export function fitShapes(design: Design): Design {
-  let changed = false;
-  const shapes = { ...design.shapes };
+function fitLayers(design: Design, layers: Record<string, SizeLayer<1>>) {
+  let fitted = layers;
   for (const { id } of design.sizes) {
-    const layer = shapes[id];
+    const layer = layers[id];
     if (!layer) continue;
     const { cols, rows } = fabric(design, id);
-    if (layer.cols === cols && layer.rows === rows) continue;
-    shapes[id] = resample(layer, cols, rows);
-    changed = true;
+    if (layer.cols !== cols || layer.rows !== rows) fitted = { ...fitted, [id]: resample(layer, cols, rows) };
   }
-  return changed ? { ...design, shapes } : design;
+  return fitted;
 }
+
+/** Brings fabric shapes and highlights in line with the current stitch counts. */
+export function fitShapes(design: Design): Design {
+  const shapes = fitLayers(design, design.shapes);
+  const highlights = fitLayers(design, design.highlights);
+  return shapes === design.shapes && highlights === design.highlights ? design : { ...design, shapes, highlights };
+}
+
+const without = <T>(layers: Record<string, T>, sizeId: string) =>
+  Object.fromEntries(Object.entries(layers).filter(([id]) => id !== sizeId));
+
+/** Outlines a part of the chart; when all of it is lit already, stops outlining it. */
+export function toggleHighlight(design: Design, sizeId: string, cells: CellPosition[]): Design {
+  const { cols, rows } = fabric(design, sizeId);
+  const old = design.highlights[sizeId];
+  const lit = old && old.cols === cols && old.rows === rows && cells.every(({ col, row }) => old.marks[row]?.[col]);
+  const layer = editLayer<1>(old, cols, rows);
+  for (const { col, row } of cells) {
+    if (lit) delete layer.row(row)[col];
+    else layer.row(row)[col] = 1;
+  }
+  return { ...design, outline: 'picked', highlights: { ...design.highlights, [sizeId]: layer.finish() } };
+}
+
+export const clearHighlight = (design: Design, sizeId: string): Design =>
+  ({ ...design, highlights: without(design.highlights, sizeId) });
 
 export function copyShapeToAll(design: Design, fromId: string): Design {
   const from = design.shapes[fromId];
@@ -151,5 +173,5 @@ export function copyShapeToAll(design: Design, fromId: string): Design {
 }
 
 export function clearShape(design: Design, sizeId: string): Design {
-  return { ...design, shapes: Object.fromEntries(Object.entries(design.shapes).filter(([id]) => id !== sizeId)) };
+  return { ...design, shapes: without(design.shapes, sizeId) };
 }

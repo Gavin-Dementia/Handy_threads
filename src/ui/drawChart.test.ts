@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'vitest';
+import { contrast } from '../core/contrast';
 import { makeDesign } from '../core/testing';
+import type { Design, Rgb } from '../core/types';
 import { cellAt, cellSize, drawChart, type DrawOptions } from './drawChart';
 
 /** Records what is painted. */
 function fakeContext() {
-  const calls: { op: string; args: unknown[]; fill: unknown; width: number }[] = [];
+  const calls: { op: string; args: unknown[]; fill: unknown; stroke: unknown; width: number }[] = [];
   const state: Record<string, unknown> = { lineWidth: 1 };
   const ctx = new Proxy(state, {
     get: (t, key: string) =>
-      key in t ? t[key] : (...args: unknown[]) => { calls.push({ op: key, args, fill: t.fillStyle, width: t.lineWidth as number }); },
+      key in t ? t[key] : (...args: unknown[]) => { calls.push({ op: key, args, fill: t.fillStyle, stroke: t.strokeStyle, width: t.lineWidth as number }); },
     set: (t, key: string, v) => { t[key] = v; return true; },
   });
   return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
@@ -71,4 +73,40 @@ test('missing stitches are never painted in a yarn colour', () => {
   const fills = paint({ view: 'grid', viewport: undefined }, { ...grid, cells }).filter((c) => c.op === 'fillRect').map((c) => c.fill);
   expect(fills).not.toContain('rgb(128,128,128)');
   expect(fills).not.toContain(undefined);
+});
+
+describe('contrast', () => {
+  const RED: Rgb = [183, 38, 58];
+  const DARK: Rgb = [150, 28, 45];
+  const base = makeDesign();
+  const design = { ...base, yarns: [{ ...base.yarns[0], color: RED }, { ...base.yarns[1], color: DARK }] };
+  // Left half red, right half dark red
+  const two = { ...grid, cells: Uint8Array.from({ length: 400 }, (_, i) => (i % 20 < 10 ? 0 : 1)) };
+  const strokes = (options: Partial<DrawOptions>, d: Design = design) => {
+    const { ctx, calls } = fakeContext();
+    drawChart(ctx, two, d, { zoom: 14, view: 'grid', symbols: false, ...options });
+    return calls;
+  };
+  const rgb = (s: unknown) => /^rgb\((\d+),(\d+),(\d+)\)$/.exec(String(s))!.slice(1).map(Number) as Rgb;
+
+  test('grid lines can be seen on red', () => {
+    const lines = strokes({}).filter((c) => c.op === 'stroke');
+    expect(lines).toHaveLength(4);
+    for (const l of lines) expect(Math.max(contrast(rgb(l.stroke), RED), contrast(rgb(l.stroke), DARK))).toBeGreaterThan(1.7);
+  });
+  test('similar colours are outlined only when asked', () => {
+    const count = (d: Design, o = {}) => strokes(o, d).filter((c) => c.op === 'stroke').length;
+    expect(count({ ...design, outline: 'similar' })).toBe(6);
+    expect(count({ ...design, outline: 'picked' })).toBe(4);
+    const highlight = new Uint8Array(400);
+    highlight[9] = 1;
+    expect(count({ ...design, outline: 'picked' }, { highlight })).toBe(6);
+    expect(count({ ...design, outline: 'off' }, { highlight })).toBe(4);
+  });
+  test('the symbol view pales the yarn', () => {
+    const fills = (view: DrawOptions['view']) => strokes({ view }).filter((c) => c.op === 'fillRect').map((c) => c.fill);
+    expect(fills('grid')).toContain('rgb(183,38,58)');
+    expect(fills('symbol')).not.toContain('rgb(183,38,58)');
+    expect(fills('symbol')).toContain('rgb(223,157,166)');
+  });
 });

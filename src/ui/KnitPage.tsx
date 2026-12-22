@@ -21,9 +21,10 @@ interface Props {
 
 export function KnitPage({ project, dispatch, image, sizeId, onSize }: Props) {
   const { design } = project;
-  const { grid, stitches } = useChart(design, image, sizeId);
+  const { grid, stitches, highlight } = useChart(design, image, sizeId);
   const [zoom, setZoom] = useState(1);
   const [symbols, setSymbols] = useState(false);
+  const [pale, setPale] = useState(false);
   /** Earlier row counts of the size being knitted, so any tap or jump can be undone. */
   const [history, setHistory] = useState<number[]>([]);
 
@@ -59,6 +60,7 @@ export function KnitPage({ project, dispatch, image, sizeId, onSize }: Props) {
           ))}
         </div>
         <label className="check"><input type="checkbox" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
+        <label className="check"><input type="checkbox" checked={pale} onChange={(e) => setPale(e.target.checked)} />淡化底色</label>
         <div className="zoom">
           <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
           <button aria-label="放大" onClick={() => changeZoom(zoom * 1.4)}>＋</button>
@@ -66,7 +68,7 @@ export function KnitPage({ project, dispatch, image, sizeId, onSize }: Props) {
       </div>
 
       <ChartCanvas
-        grid={grid} design={design} view="grid" symbols={symbols} stitches={stitches} zoom={zoom} onZoom={changeZoom}
+        grid={grid} design={design} view={pale ? 'symbol' : 'grid'} symbols={symbols} stitches={stitches} highlight={highlight} zoom={zoom} onZoom={changeZoom}
         fit="width" currentRow={done ? undefined : current}
       />
 

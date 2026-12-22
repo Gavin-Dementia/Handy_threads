@@ -81,6 +81,8 @@ export function newProject(name: string, imageDataUrl: string, image: RgbaImage)
       shapes: {},
       stitches: {},
       symbolSet: 'us',
+      outline: 'off',
+      highlights: {},
     },
     previousDesign: null,
     previousProgress: {},

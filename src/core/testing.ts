@@ -28,6 +28,8 @@ export function makeDesign(overrides: Partial<Design> = {}): Design {
     shapes: {},
     stitches: {},
     symbolSet: 'us',
+    outline: 'off',
+    highlights: {},
     ...overrides,
   };
 }

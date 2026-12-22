@@ -3,7 +3,7 @@ import { constrain, ellipseCells, lineCells, rectCells } from '../core/cells';
 import { buildChart, composeChart, floodCells, type CellPosition } from '../core/chart';
 import { copyArea, eraseArea, flipClip, pasteClip } from '../core/clip';
 import { NO_STITCH } from '../core/grid';
-import { applyInk, clearShape, copyShapeToAll, type Ink } from '../core/layers';
+import { applyInk, clearHighlight, clearShape, copyShapeToAll, toggleHighlight, type Ink } from '../core/layers';
 import { stitchById } from '../core/stitches';
 import type { Design, Grid, RgbaImage } from '../core/types';
 import { fitMotif } from '../core/validate';
@@ -11,6 +11,7 @@ import { estimateYarn, findLongFloats } from '../core/yarn';
 import type { Platform } from '../platform/types';
 import { ChartCanvas, type Brush } from './ChartCanvas';
 import { downloadBlob, safeFilename } from './download';
+import type { View } from './drawChart';
 import type { EditorAction, EditorState } from './editorState';
 import { chartToPng } from './exportChart';
 import { TextField, toHex } from './fields';
@@ -19,12 +20,13 @@ import { OtherProjects } from './OtherProjects';
 import { PrintView } from './PrintView';
 import { SettingsPanel } from './SettingsPanel';
 import { StitchIcon, StitchPicker } from './StitchPicker';
+import { SymbolPanel } from './SymbolPanel';
 import { useChart } from './useChart';
 import { YarnPanel } from './YarnPanel';
 
 const TOOLS = [
   ['move', '移動'], ['pen', '畫筆'], ['line', '直線'], ['rect', '方形'],
-  ['ellipse', '圓形'], ['fill', '填色'], ['select', '選取'], ['pick', '取色'],
+  ['ellipse', '圓形'], ['fill', '填色'], ['select', '選取'], ['pick', '取色'], ['glow', '高亮'],
 ] as const;
 type Tool = (typeof TOOLS)[number][0];
 /** Like Ink, but yarns are remembered by id so that deleting another yarn changes nothing. */
@@ -51,7 +53,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
   const { grid, layout, motif } = chart;
   const size = design.sizes.find((s) => s.id === sizeId)!;
 
-  const [view, setView] = useState<'grid' | 'actual'>('grid');
+  const [view, setView] = useState<View>('grid');
   const [symbols, setSymbols] = useState(false);
   const [showFloats, setShowFloats] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -78,7 +80,10 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
 
   function choose(next: Choice) {
     setChoice(next);
-    if (tool === 'move' || tool === 'select') chooseTool('pen');
+    if (tool === 'move' || tool === 'select' || tool === 'glow') chooseTool('pen');
+    // Symbols read best on pale colours, colours are judged best at full strength.
+    if (next.kind === 'stitch' && view === 'grid') setView('symbol');
+    if (next.kind === 'yarn' && view === 'symbol') setView('grid');
   }
   function chooseTool(next: Tool) {
     setTool(next);
@@ -134,6 +139,8 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
       if (floating.from) setFloating(null);
     } else if (tool === 'select') {
       setArea([at, done.at(-1)!]);
+    } else if (tool === 'glow') {
+      if (under !== NO_STITCH) apply(toggleHighlight(design, sizeId, floodCells(grid, at.col, at.row)));
     } else if (tool === 'pick') {
       setChoice(under === NO_STITCH ? { kind: 'none' } : { kind: 'yarn', id: design.yarns[under].id });
     } else if (tool === 'fill') {
@@ -189,7 +196,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
   async function exportPng() {
     setExportFailed(false);
     try {
-      downloadBlob(await chartToPng(chart, design, symbols), `${safeFilename(`${project.name}-${size.name}`)}.png`);
+      downloadBlob(await chartToPng(chart, design, symbols, view === 'symbol' ? 'symbol' : 'grid'), `${safeFilename(`${project.name}-${size.name}`)}.png`);
     } catch {
       setExportFailed(true);
     }
@@ -242,6 +249,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
           </div>
           <div className="segmented" role="group" aria-label="顯示方式">
             <button aria-pressed={view === 'grid'} onClick={() => setView('grid')}>格子</button>
+            <button aria-pressed={view === 'symbol'} onClick={() => setView('symbol')}>符號</button>
             <button aria-pressed={view === 'actual'} onClick={() => setView('actual')}>實際比例</button>
           </div>
           <label className="check"><input type="checkbox" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
@@ -256,15 +264,19 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
         </div>
 
         <ChartCanvas
-          grid={shown.grid} stitches={shown.stitches} design={design} view={view} symbols={symbols} zoom={zoom} onZoom={changeZoom}
+          grid={shown.grid} stitches={shown.stitches} highlight={shown.highlight} design={design} view={view} symbols={symbols} zoom={zoom} onZoom={changeZoom}
           floats={showFloats && path.length === 0 ? floats : undefined} brush={brush}
           selection={tool === 'select' && !floating ? (path.length > 0 ? [path[0], path.at(-1)!] : area ?? undefined) : undefined}
         />
 
+        {design.outline === 'picked' && !chart.highlight && (
+          <p className="hint">還沒有選要描邊的部分。用「高亮」點一個色塊，或用「選取」框一塊再按「高亮這塊」。</p>
+        )}
         {area && (
           <div className="toolbar" role="group" aria-label="選取的範圍">
             <button onClick={() => flip('horizontal')}>左右翻轉</button>
             <button onClick={() => flip('vertical')}>上下翻轉</button>
+            <button onClick={() => { apply(toggleHighlight(design, sizeId, rectCells(...area, true))); setArea(null); }}>高亮這塊</button>
             <button onClick={() => lift(false)}>複製</button>
             <button onClick={() => lift(true)}>移動選取</button>
             <button onClick={() => setArea(null)}>取消選取</button>
@@ -323,6 +335,18 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
           <button onClick={() => { setExportFailed(false); setPrinting(true); }} disabled={printing}>列印</button>
         </div>
 
+        <div className="toolbar">
+          <div className="labelled">
+            <span id="outline-label">描邊</span>
+            <div className="segmented" role="group" aria-labelledby="outline-label">
+              {([['off', '關'], ['similar', '相近顏色'], ['picked', '選的部分']] as const).map(([id, label]) => (
+                <button key={id} aria-pressed={design.outline === id} onClick={() => apply({ ...design, outline: id })}>{label}</button>
+              ))}
+            </div>
+          </div>
+          {chart.highlight && <button onClick={() => apply(clearHighlight(design, sizeId))}>清除高亮</button>}
+        </div>
+
         {exportFailed && <p role="alert" className="error">無法產生圖片，裝置的記憶體可能不足。</p>}
         {printing && (
           <PrintView
@@ -342,6 +366,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize }:
 
       <aside className="settings">
         <SettingsPanel design={design} onChange={apply} onReplaceImage={() => setReplacing(true)} />
+        <SymbolPanel design={design} used={usedStitches} onChange={apply} onPick={(id) => choose({ kind: 'stitch', id })} />
         <YarnPanel design={design} image={image} grid={grid} sizeName={size.name} otherShortages={otherShortages} onChange={apply} />
       </aside>
     </div>

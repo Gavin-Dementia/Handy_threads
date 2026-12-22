@@ -14,6 +14,14 @@ export function StitchIcon({ stitch, set }: { stitch: Stitch; set: SymbolSet }) 
   );
 }
 
+export function SymbolSetSwitch({ set, onSet }: { set: SymbolSet; onSet(set: SymbolSet): void }) {
+  return (
+    <div className="segmented" role="group" aria-label="符號系統">
+      {SETS.map(([id, label]) => <button key={id} aria-pressed={set === id} onClick={() => onSet(id)}>{label}</button>)}
+    </div>
+  );
+}
+
 export const SYMBOL_CREDIT: Record<SymbolSet, string> = {
   us: '符號來源：Craft Yarn Council，www.YarnStandards.com',
   ru: '俄式符號依俄文織圖慣例繪製；沿用美式的符號來源：Craft Yarn Council，www.YarnStandards.com',
@@ -32,9 +40,7 @@ export function StitchPicker({ set, selected, onSet, onPick, onClear }: Props) {
     <section className="panel" aria-label="針法符號表">
       <p className="hint">選一個符號，再到織圖上點或拖。沒有符號的格子就是一般的平針。</p>
       <div className="toolbar">
-        <div className="segmented" role="group" aria-label="符號系統">
-          {SETS.map(([id, label]) => <button key={id} aria-pressed={set === id} onClick={() => onSet(id)}>{label}</button>)}
-        </div>
+        <SymbolSetSwitch set={set} onSet={onSet} />
         <button aria-pressed={selected === null} onClick={onClear}>清除符號</button>
       </div>
       {set === 'ru' && (

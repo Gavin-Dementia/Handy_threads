@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import type { CellPosition, PlacedStitch } from '../core/chart';
 import type { Design, Grid } from '../core/types';
 import type { Float } from '../core/yarn';
-import { cellAt, cellSize, drawChart, MARGIN } from './drawChart';
+import { cellAt, cellSize, drawChart, MARGIN, type View } from './drawChart';
 
 export interface Brush {
   start(cell: CellPosition): void;
@@ -14,7 +14,7 @@ export interface Brush {
 interface Props {
   grid: Grid;
   design: Design;
-  view: 'grid' | 'actual';
+  view: View;
   symbols: boolean;
   /** Multiplier on top of "fits the frame". */
   zoom: number;
@@ -23,6 +23,7 @@ interface Props {
   currentRow?: number;
   floats?: Float[];
   stitches?: PlacedStitch[];
+  highlight?: Uint8Array | null;
   selection?: [CellPosition, CellPosition];
   /** When present, one finger paints and two fingers move and zoom. */
   brush?: Brush;
@@ -30,7 +31,7 @@ interface Props {
 
 export const MAX_STITCH_PX = 48;
 
-export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, floats, stitches, selection, brush }: Props) {
+export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, floats, stitches, highlight, selection, brush }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
@@ -38,7 +39,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const painting = useRef(false);
 
-  const margin = view === 'grid' ? MARGIN : 0;
+  const margin = view === 'actual' ? 0 : MARGIN;
   const ratio = design.gauge.stitchesPer10cm / design.gauge.rowsPer10cm;
   const fitWidth = (frame.width - margin) / grid.cols;
   const fitHeight = (frame.height - margin) / (grid.rows * ratio);
@@ -83,7 +84,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     const ctx = el.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawChart(ctx, grid, design, {
-      zoom: stitch, view, symbols, currentRow, floats, stitches, selection,
+      zoom: stitch, view, symbols, currentRow, floats, stitches, highlight, selection,
       viewport: { x: scroll.x, y: scroll.y, width: shown.width, height: shown.height },
     });
   });

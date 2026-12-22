@@ -1,4 +1,5 @@
 import type { CellPosition, PlacedStitch } from '../core/chart';
+import { areSimilar, lineColor, mix, strongestInk } from '../core/contrast';
 import { NO_STITCH } from '../core/grid';
 import { symbolFor } from '../core/russian';
 import { stitchById } from '../core/stitches';
@@ -10,15 +11,19 @@ export const MARGIN = 28;
 
 export interface CellSize { width: number; height: number }
 export interface Viewport { x: number; y: number; width: number; height: number }
+/** 'symbol' pales the yarn colours so that symbols stand out. */
+export type View = 'grid' | 'symbol' | 'actual';
 export interface DrawOptions {
   /** Stitch width in pixels. */
   zoom: number;
-  view: 'grid' | 'actual';
+  view: View;
   symbols: boolean;
   /** Counted from 1 at the bottom. */
   currentRow?: number;
   floats?: Float[];
   stitches?: PlacedStitch[];
+  /** 1 for cells to outline when the design outlines picked parts. */
+  highlight?: Uint8Array | null;
   /** Two opposite corners. */
   selection?: [CellPosition, CellPosition];
   /** Visible part of the chart; everything when omitted. */
@@ -36,17 +41,22 @@ export function cellAt(x: number, y: number, grid: Grid, cell: CellSize): { col:
 }
 
 /** Marks places without a stitch. */
-const MISSING = '#9aa0a6';
+const MISSING: Rgb = [154, 160, 166];
+const WHITE: Rgb = [255, 255, 255];
+const PALE = 0.55;
+/** Contrast of the lines around every stitch and every tenth stitch. */
+const THIN_LINE = 1.7;
+const THICK_LINE = 3.5;
 const css = (c: Rgb) => `rgb(${c.join()})`;
-const isLight = ([r, g, b]: Rgb) => 0.299 * r + 0.587 * g + 0.114 * b > 140;
 /** Smallest of 10, 20, 50, 100 whose labels do not collide. */
 const labelStep = (cell: number, needed: number) => [10, 20, 50].find((n) => n * cell >= needed) ?? 100;
 
 export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Design, options: DrawOptions): void {
-  const { view, symbols, currentRow, floats = [], stitches = [], selection, zoom } = options;
+  const { view, symbols, currentRow, floats = [], stitches = [], highlight, selection, zoom } = options;
   const { cols, rows, cells } = grid;
   const { width: w, height: h } = cellSize(design.gauge, zoom);
-  const margin = view === 'grid' ? MARGIN : 0;
+  const lined = view !== 'actual';
+  const margin = lined ? MARGIN : 0;
   const vp = options.viewport ?? { x: 0, y: 0, width: cols * w + margin, height: rows * h + margin };
   // Whole pixels, so neighbouring stitches leave no seams.
   const X = (col: number) => Math.round(col * w - vp.x);
@@ -55,8 +65,12 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
   const c1 = Math.min(cols, Math.ceil((vp.x + vp.width) / w));
   const r0 = Math.max(0, Math.floor(vp.y / h));
   const r1 = Math.min(rows, Math.ceil((vp.y + vp.height) / h));
-  const colors = design.yarns.map((y) => css(y.color));
-  const inks = design.yarns.map((y) => (isLight(y.color) ? '#000' : '#fff'));
+  const shades = design.yarns.map((y) => (view === 'symbol' ? mix(y.color, WHITE, PALE) : y.color));
+  // The symbol view leaves missing stitches as blank paper; elsewhere grey tells them from white yarn.
+  const missing = view === 'symbol' ? WHITE : MISSING;
+  const shadeOf = (value: number) => (value === NO_STITCH ? missing : shades[value]);
+  const colors = shades.map(css);
+  const inks = shades.map((c) => css(strongestInk(c)));
 
   ctx.clearRect(0, 0, vp.width, vp.height);
   for (let r = r0; r < r1; r++) {
@@ -67,8 +81,8 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
       if (yarn !== NO_STITCH) {
         ctx.fillStyle = colors[yarn];
         ctx.fillRect(X(c), Y(r), X(end) - X(c), Y(r + 1) - Y(r));
-      } else if (view === 'grid') {
-        ctx.fillStyle = MISSING;
+      } else if (lined) {
+        ctx.fillStyle = css(missing);
         ctx.fillRect(X(c), Y(r), X(end) - X(c), Y(r + 1) - Y(r));
       }
       c = end;
@@ -76,7 +90,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
   }
 
   const covered = new Set<number>();
-  if (view === 'grid' && h >= 5) {
+  if (lined && h >= 5) {
     for (const s of stitches) {
       const width = stitchById(s.id)?.width ?? 1;
       for (let i = 0; i < width; i++) covered.add(s.row * cols + s.col + i);
@@ -97,22 +111,47 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     }
   }
 
-  if (view === 'grid') {
-    const lines = (every: number, style: string, lineWidth: number) => {
-      ctx.strokeStyle = style;
-      ctx.lineWidth = lineWidth;
-      ctx.beginPath();
+  if (lined) {
+    // Each piece of line takes its shade from the stitch below or right of it.
+    const lines = (every: number, wanted: number, lineWidth: number) => {
+      const pieces = new Map<number, [number, number, number, number][]>();
+      const add = (value: number, ...piece: [number, number, number, number]) => {
+        const list = pieces.get(value);
+        if (list) list.push(piece);
+        else pieces.set(value, [piece]);
+      };
       // Counted from the bottom right, where knitting starts.
-      for (let c = c0; c <= c1; c++) {
-        if ((cols - c) % every === 0) { ctx.moveTo(X(c) + 0.5, Y(r0)); ctx.lineTo(X(c) + 0.5, Y(r1)); }
-      }
       for (let r = r0; r <= r1; r++) {
-        if ((rows - r) % every === 0) { ctx.moveTo(X(c0), Y(r) + 0.5); ctx.lineTo(X(c1), Y(r) + 0.5); }
+        if ((rows - r) % every !== 0) continue;
+        const from = Math.min(r, rows - 1) * cols;
+        for (let c = c0; c < c1; ) {
+          let end = c + 1;
+          while (end < c1 && cells[from + end] === cells[from + c]) end++;
+          add(cells[from + c], X(c), Y(r) + 0.5, X(end), Y(r) + 0.5);
+          c = end;
+        }
       }
-      ctx.stroke();
+      for (let c = c0; c <= c1; c++) {
+        if ((cols - c) % every !== 0) continue;
+        const at = Math.min(c, cols - 1);
+        for (let r = r0; r < r1; ) {
+          let end = r + 1;
+          while (end < r1 && cells[end * cols + at] === cells[r * cols + at]) end++;
+          add(cells[r * cols + at], X(c) + 0.5, Y(r), X(c) + 0.5, Y(end));
+          r = end;
+        }
+      }
+      ctx.lineWidth = lineWidth;
+      for (const [value, list] of pieces) {
+        if (value === NO_STITCH && view === 'symbol') continue;
+        ctx.strokeStyle = css(lineColor(shadeOf(value), wanted));
+        ctx.beginPath();
+        for (const [x1, y1, x2, y2] of list) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }
+        ctx.stroke();
+      }
     };
-    if (h >= 4) lines(1, 'rgba(110,110,110,.45)', 1);
-    lines(10, 'rgba(60,60,60,.9)', 1.5);
+    if (h >= 4) lines(1, THIN_LINE, 1);
+    lines(10, THICK_LINE, 1.5);
   }
 
   if (covered.size > 0) {
@@ -132,6 +171,42 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
         if (p.stroke) ctx.stroke(path);
       }
     }
+  }
+
+  if (lined && design.outline !== 'off') {
+    const similar = design.yarns.map((a) => design.yarns.map((b) => areSimilar(a.color, b.color)));
+    const wanted = (i: number, j: number) => {
+      const [a, b] = [cells[i], cells[j]];
+      if (a === b) return false;
+      if (design.outline === 'picked') return !!highlight && (highlight[i] === 1 || highlight[j] === 1);
+      return a !== NO_STITCH && b !== NO_STITCH && similar[a][b];
+    };
+    const byInk = new Map<string, [number, number, number, number][]>();
+    const add = (i: number, j: number, ...piece: [number, number, number, number]) => {
+      const ink = strongestInk(shadeOf(cells[i]), shadeOf(cells[j]))[0] === 0 ? '#000' : '#fff';
+      byInk.set(ink, byInk.get(ink) ?? []);
+      byInk.get(ink)!.push(piece);
+    };
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
+        const i = r * cols + c;
+        if (c + 1 < cols && wanted(i, i + 1)) add(i, i + 1, X(c + 1), Y(r), X(c + 1), Y(r + 1));
+        if (r + 1 < rows && wanted(i, i + cols)) add(i, i + cols, X(c), Y(r + 1), X(c + 1), Y(r + 1));
+      }
+    }
+    const width = Math.max(1.5, Math.min(4, h * 0.16));
+    ctx.lineCap = 'square';
+    for (const [ink, list] of byInk) {
+      // A rim of the opposite colour keeps the outline apart from grid lines.
+      for (const [style, w] of [[ink === '#000' ? '#fff' : '#000', width + 1.5], [ink, width]] as const) {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        for (const [x1, y1, x2, y2] of list) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }
+        ctx.stroke();
+      }
+    }
+    ctx.lineCap = 'butt';
   }
 
   if (selection) {
@@ -172,7 +247,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     ctx.strokeRect(X(0), Y(r) - 2, X(cols) - X(0), Y(r + 1) - Y(r) + 4);
   }
 
-  if (view === 'grid') {
+  if (lined) {
     // Numbers stay at the edge of the visible part while scrolling.
     const right = Math.min(cols * w - vp.x, vp.width - margin);
     const bottom = Math.min(rows * h - vp.y, vp.height - margin);

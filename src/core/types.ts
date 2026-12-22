@@ -30,6 +30,8 @@ export interface Design {
   shapes: Record<string, SizeLayer<1>>;                // size.id → 沒有針的格子
   stitches: Record<string, SizeLayer<string>>;         // size.id → 針法符號；麻花只記最左格
   symbolSet: SymbolSet;                                // 針法符號的畫法
+  outline: 'off' | 'similar' | 'picked';               // 描邊：關、相近顏色、選的部分
+  highlights: Record<string, SizeLayer<1>>;            // size.id → 要描邊的格子
 }
 export interface Project {
   formatVersion: 1; id: string; name: string; updatedAt: string;

@@ -19,6 +19,8 @@ export interface Chart {
   layout: Layout;
   /** Ordered by row, then column. */
   stitches: PlacedStitch[];
+  /** 1 for every cell the user wants outlined; null when there are none. */
+  highlight: Uint8Array | null;
 }
 
 /** The automatic conversion of the picture alone. Costly, so callers may cache it. */
@@ -65,7 +67,13 @@ export function composeChart(design: Design, motif: Grid, sizeId: string): Chart
       }
     }
   }
-  return { grid: { cols, rows, cells }, layout, stitches };
+  let highlight: Uint8Array | null = null;
+  const lit = design.highlights[sizeId];
+  if (lit && lit.cols === cols && lit.rows === rows && Object.keys(lit.marks).length > 0) {
+    highlight = new Uint8Array(cols * rows);
+    for (const [r, row] of Object.entries(lit.marks)) for (const c in row) highlight[Number(r) * cols + Number(c)] = 1;
+  }
+  return { grid: { cols, rows, cells }, layout, stitches, highlight };
 }
 
 export function buildChart(design: Design, image: RgbaImage, sizeId: string) {

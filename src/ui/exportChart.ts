@@ -18,13 +18,13 @@ export function pngZoom({ cols, rows }: { cols: number; rows: number }, gauge: G
   return Math.min(PREFERRED_STITCH, Math.floor(Math.min(bySide, byArea) * 100) / 100);
 }
 
-export function chartToPng({ grid, stitches }: Pick<Chart, 'grid' | 'stitches'>, design: Design, symbols: boolean): Promise<Blob> {
+export function chartToPng({ grid, stitches, highlight }: Chart, design: Design, symbols: boolean, view: 'grid' | 'symbol' = 'grid'): Promise<Blob> {
   const zoom = pngZoom(grid, design.gauge);
   const cell = cellSize(design.gauge, zoom);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(grid.cols * cell.width) + MARGIN;
   canvas.height = Math.round(grid.rows * cell.height) + MARGIN;
-  drawChart(canvas.getContext('2d')!, grid, design, { zoom, view: 'grid', symbols, stitches });
+  drawChart(canvas.getContext('2d')!, grid, design, { zoom, view, symbols, stitches, highlight });
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('PNG export failed'))), 'image/png');
   });
