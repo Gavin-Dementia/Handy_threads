@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { buildChart } from './chart';
 import { NO_STITCH, TRANSPARENT } from './grid';
-import { applyInk, copyShapeToAll, toggleHighlight, type Ink } from './layers';
+import { applyInk, clearLayer, copyShapeToAll, startOver, toggleHighlight, type Ink } from './layers';
 import { makeDesign } from './testing';
 import type { Design } from './types';
 
@@ -111,4 +111,33 @@ describe('highlight', () => {
 test('a six-stitch cable is replaced when its last stitch is touched', () => {
   const d = applyInk(applyInk(makeDesign(), 's', [c(10, 4)], stitch('c33l')), 's', [c(15, 4)], stitch('purl'));
   expect(chart(d).stitches).toEqual([{ col: 15, row: 4, id: 'purl' }]);
+});
+
+describe('clearing', () => {
+  const drawn = () => {
+    let d = makeDesign();
+    for (const id of ['s', 'm']) {
+      d = applyInk(d, id, [c(1, 1)], { kind: 'yarn', index: 1 });
+      d = applyInk(d, id, [c(2, 2)], stitch('purl'));
+      d = applyInk(d, id, [c(3, 3)], { kind: 'none' });
+      d = toggleHighlight(d, id, [c(4, 4)]);
+    }
+    return d;
+  };
+  const keys = { picture: 'placements', color: 'paint', stitch: 'stitches', shape: 'shapes' } as const;
+  test.each(['picture', 'color', 'stitch', 'shape'] as const)('%s: only that, only on this size', (what) => {
+    const d = drawn();
+    const after = clearLayer(d, 's', what);
+    const key = keys[what];
+    expect(after[key].s).toBeUndefined();
+    expect(after).toEqual({ ...d, [key]: after[key] });
+    expect(after[key].m).toBe(d[key].m);
+    expect(clearLayer(after, 's', what)).toBe(after);
+  });
+  test('starting over empties every size but keeps blocks, yarns, sizes and gauge', () => {
+    const d = drawn();
+    const after = startOver(d);
+    expect(after).toEqual({ ...d, placements: {}, paint: {}, stitches: {}, shapes: {}, highlights: {} });
+    expect(startOver(after)).toBe(after);
+  });
 });

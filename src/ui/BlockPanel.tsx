@@ -1,17 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { findVersion, shownSize, topLeft } from '../core/blocks';
 import { surfaceSize } from '../core/chart';
 import { addVersion, canRecolor, isEmpty, reconvert, recolor, rowsForCols } from '../core/convert';
 import { MAX_COLS, MAX_ROWS } from '../core/gauge';
 import { centrePlacement, copyLayout, deleteBlock, movePlacement, placeVersion, sizesWithBlocks, timesPlaced } from '../core/placing';
-import type { Block, Design, Placement, RgbaImage, Version } from '../core/types';
+import type { Block, Design, PictureColor, Placement, RgbaImage, Version } from '../core/types';
 import { newId } from '../platform/id';
 import { BlockIcon } from './BlockIcon';
 import type { Question } from './editorState';
 import { TextField } from './fields';
-import { yarnsFromImage } from './image';
+import { decodeImage, MAX_PICTURE_COLORS, sampleOf, settleColors, yarnsFromImage } from './image';
 import { NumberField } from './NumberField';
-import { MAX_YARNS } from './YarnPanel';
+import { PictureColors, usePictureColors } from './PictureColors';
 
 const sizeName = (design: Design, version: Version) => design.sizes.find((s) => s.id === version.sizeId)?.name ?? '自訂';
 export const versionName = (design: Design, version: Version) => `${sizeName(design, version)}（${version.cols} × ${version.rows}）`;
@@ -74,7 +74,7 @@ export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImpor
                 </select>
                 <button aria-label={`放上 ${block.name}`} onClick={() => place(block)}>放上</button>
                 <button aria-label={`刪除圖塊 ${block.name}`} onClick={() => onChange(deleteBlock(design, block.id), count(block) > 0 ? 'deleteBlock' : undefined)}>刪除</button>
-                {isEmpty(version) && <p className="warning">這個圖塊的顏色都和底色最接近，所以看不到。先到「上色」新增需要的線色，再重新轉換。</p>}
+                {isEmpty(version) && <p className="warning">這個圖塊的顏色全是底色或透明，所以看不到。點選圖塊，在「重新轉換」替它的顏色選線。</p>}
               </li>
             );
           })}
@@ -102,8 +102,6 @@ export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImpor
 interface ChosenProps extends Pick<Props, 'design' | 'sizeId' | 'onChange' | 'withPicture' | 'busy'> { placement: Placement; block: Block; version: Version }
 
 function Chosen({ design, sizeId, placement, block, version, onChange, withPicture, busy }: ChosenProps) {
-  const [cols, setCols] = useState(version.cols);
-  const [clean, setClean] = useState(false);
   const fabric = surfaceSize(design, sizeId);
   const shown = shownSize(placement, version);
   const left = topLeft(placement, version, fabric).col;
@@ -112,7 +110,6 @@ function Chosen({ design, sizeId, placement, block, version, onChange, withPictu
   const whole = (least: number, most: number) => (v: number) =>
     (Number.isInteger(v) && v >= least && v <= most ? null : `請輸入 ${least} 到 ${most} 的整數`);
   const picture = block.pictureId === null ? null : design.pictures[block.pictureId];
-  const rows = picture && rowsForCols(cols, picture.aspect, design.gauge);
   const rename = (name: string) => onChange({ ...design, blocks: design.blocks.map((b) => (b === block ? { ...b, name } : b)) });
 
   return (
@@ -126,22 +123,48 @@ function Chosen({ design, sizeId, placement, block, version, onChange, withPictu
       </div>
       <button onClick={() => onChange(centrePlacement(design, sizeId, placement.id))}>水平置中</button>
       {Math.abs(left - placement.right) === 1 && <p className="hint">左右留白相差 1 針。織片寬度加或減 1 針就能對稱。</p>}
-      {picture && (
-        <>
-          <h3>重新轉換</h3>
-          <p className="hint">用現在的線色和密度，從原圖重做。</p>
-          <div className="fields">
-            <NumberField label="寬度" suffix="針" value={cols} validate={(v) => (whole(1, MAX_COLS)(v) ?? (rowsForCols(v, picture.aspect, design.gauge) > MAX_ROWS ? `會超過 ${MAX_ROWS} 行` : null))} onCommit={setCols} />
-          </div>
-          <p>{cols} 針 × {rows} 行</p>
-          <label className="check"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />清除孤立針</label>
-          <div className="actions">
-            <button disabled={busy || rows! > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => reconvert(d, version.id, image, cols, clean), (d) => (findVersion(d.blocks, version.id)?.version.edited ? 'reconvert' : undefined))}>重新轉換這個大小</button>
-            <button disabled={busy || rows! > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => addVersion(d, block.id, image, cols, clean, newId()))}>另外轉成自訂大小</button>
-          </div>
-        </>
-      )}
+      {picture && <Reconvert key={JSON.stringify(block.colors)} design={design} block={block} version={version} dataUrl={picture.dataUrl} aspect={picture.aspect} withPicture={withPicture} busy={busy} />}
     </section>
+  );
+}
+
+interface ReconvertProps extends Pick<Props, 'design' | 'withPicture' | 'busy'> { block: Block; version: Version; dataUrl: string; aspect: number }
+
+/** Converting a version again, with a look at the result before anything changes. */
+function Reconvert({ design, block, version, dataUrl, aspect, withPicture, busy }: ReconvertProps) {
+  const [cols, setCols] = useState(version.cols);
+  const [clean, setClean] = useState(false);
+  /** As many colours as before, for blocks that do not remember theirs. */
+  const used = new Set(version.runs.flatMap((row) => row.filter((_, i) => i % 2 === 1)));
+  const [sample, setSample] = useState<RgbaImage | null>(null);
+  useEffect(() => {
+    let current = true;
+    decodeImage(dataUrl).then(
+      (bitmap) => current && setSample(sampleOf(bitmap, { x: 0, y: 0, width: bitmap.width, height: bitmap.height })),
+      () => {}, // the buttons stay off
+    );
+    return () => { current = false; };
+  }, [dataUrl]);
+  const colors = usePictureColors(sample, design, block.colors, used.size);
+  const rows = rowsForCols(cols, aspect, design.gauge);
+  const withYarns = (d: Design, change: (d: Design, chosen: PictureColor[]) => Design) => {
+    const settled = settleColors(d.yarns, colors.picks);
+    return change({ ...d, yarns: settled.yarns }, settled.colors);
+  };
+  return (
+    <>
+      <h3>重新轉換</h3>
+      <p className="hint">用現在的密度，從原圖重做。顏色也可以重新選。</p>
+      <div className="fields">
+        <NumberField label="寬度" suffix="針" value={cols} validate={(v) => ((Number.isInteger(v) && v <= MAX_COLS ? null : `請輸入 1 到 ${MAX_COLS} 的整數`) ?? (rowsForCols(v, aspect, design.gauge) > MAX_ROWS ? `會超過 ${MAX_ROWS} 行` : null))} onCommit={setCols} />
+      </div>
+      <label className="check"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />清除孤立針</label>
+      <PictureColors colors={colors} image={sample} design={design} counts={{ cols, rows: Math.min(rows, MAX_ROWS) }} clean={clean} />
+      <div className="actions">
+        <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => reconvert(next, version.id, image, cols, clean, chosen)), (d) => (findVersion(d.blocks, version.id)?.version.edited ? 'reconvert' : undefined))}>重新轉換這個大小</button>
+        <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => addVersion(next, block.id, image, cols, clean, newId(), chosen)))}>另外轉成自訂大小</button>
+      </div>
+    </>
   );
 }
 
@@ -155,7 +178,7 @@ function Colors({ design, withPicture, busy }: Pick<Props, 'design' | 'withPictu
       <h2>線色</h2>
       <p className="hint">從圖片重新挑選線色，會換掉現在的線。開始修改格子或加入別的圖塊後，就不能再用。</p>
       <div className="auto-colors">
-        <NumberField label="色數（1–12）" value={count} validate={(v) => (Number.isInteger(v) && v <= MAX_YARNS ? null : '請輸入 1 到 12 的整數')} onCommit={setCount} />
+        <NumberField label="色數（1–12）" value={count} validate={(v) => (Number.isInteger(v) && v <= MAX_PICTURE_COLORS ? null : '請輸入 1 到 12 的整數')} onCommit={setCount} />
         <button disabled={busy} onClick={() => withPicture(block.pictureId!, (d, image) => recolor(d, image, yarnsFromImage(image, count)))}>重新自動選色</button>
       </div>
     </section>

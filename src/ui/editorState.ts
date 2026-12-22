@@ -19,8 +19,8 @@ export interface EditorState {
   /** The last change was turned down because a chart would be too large. */
   refused: boolean;
 }
-/** Asked before: cutting off drawings, converting an edited block again, replacing blocks on other sizes, deleting a placed block. */
-export type Question = 'cut' | 'reconvert' | 'layout' | 'deleteBlock';
+/** Asked before: cutting off drawings, converting an edited block again, replacing blocks on other sizes, deleting a placed block, emptying everything. */
+export type Question = 'cut' | 'reconvert' | 'layout' | 'deleteBlock' | 'restart';
 export type EditorAction =
   | { type: 'applyDesign'; design: Design; ask?: Question }
   | { type: 'confirmPending' }
@@ -97,7 +97,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
     case 'confirmPending': {
       if (!pending) return state;
-      const loses = pending.reason === 'cut' || pending.reason === 'reconvert';
+      const loses = pending.reason === 'cut' || pending.reason === 'reconvert' || pending.reason === 'restart';
       return commit(state, { ...(loses ? keepCurrent(project) : project), design: pending.design });
     }
     case 'cancelPending':

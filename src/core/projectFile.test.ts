@@ -104,6 +104,7 @@ describe('parseProject rejects', () => {
     ['paint in an unknown yarn', (p) => { p.design.paint.s.marks['2'] = { 0: 9 }; }],
     ['a remote picture', (p) => { p.design.pictures.photo.dataUrl = 'https://example.com/a.png'; }],
     ['a block without its picture', (p) => { p.design.pictures = {}; }],
+    ['a block with broken colours', (p) => { p.design.blocks[0].colors = [{ color: [1, 2], yarnId: null }]; }],
     ['a block without versions', (p) => { p.design.blocks[0].versions = []; }],
     ['a block over the limit', (p) => { p.design.blocks[0].versions[0].cols = 501; }],
     ['a block with a row missing', (p) => { p.design.blocks[0].versions[0].runs.pop(); }],

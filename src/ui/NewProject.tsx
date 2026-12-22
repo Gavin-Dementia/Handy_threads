@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { Project } from '../core/types';
 import { BlankForm } from './BlankForm';
-import { FIRST_SIZE, newBlankProject, newProject } from './image';
+import { FIRST_GAUGE, FIRST_SIZE, newBlankProject, newProject } from './image';
 import { ImageImport } from './ImageImport';
-import { MAX_YARNS } from './YarnPanel';
+
+const NOTHING_YET = { yarns: [], backgroundIndex: 0, gauge: FIRST_GAUGE };
 
 /** Choosing between a picture and an empty chart. */
 export function NewProject({ onSave, onCancel }: { onSave(project: Project): Promise<void>; onCancel(): void }) {
@@ -18,7 +19,7 @@ export function NewProject({ onSave, onCancel }: { onSave(project: Project): Pro
       {/* Both stay mounted, so switching keeps what was filled in. */}
       <div hidden={blank}>
         <ImageImport
-          title="新作品" nameLabel="作品名稱" size={FIRST_SIZE} severalSizes colors={{ label: '從圖片挑幾種線色', start: 4, least: 1, most: MAX_YARNS }}
+          title="新作品" nameLabel="作品名稱" size={FIRST_SIZE} severalSizes design={NOTHING_YET}
           onCancel={onCancel}
           onDone={(url, image, { given, fileName }, choice) => onSave(newProject(given || '未命名作品', fileName || '圖案', url, image, choice))}
         />

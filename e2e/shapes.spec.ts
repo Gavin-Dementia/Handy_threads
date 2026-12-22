@@ -34,10 +34,10 @@ test('cuts a symmetric neckline, copies it to other sizes and restores it', asyn
   await expect.poll(() => total(page)).toBeLessThan(120 * 168);
   await page.getByRole('button', { name: '尺寸 S', exact: true }).click();
   await goTo(page, '外形');
-  await page.getByRole('button', { name: '清除外形' }).click();
+  await page.getByRole('button', { name: '清除編輯' }).click();
   await goTo(page, '上色');
   await expect.poll(() => total(page)).toBe(80 * 112);
-  await page.getByRole('button', { name: '復原' }).click();
+  await page.getByRole('button', { name: '上一步' }).click();
   await expect.poll(() => total(page)).toBe(80 * 112 - removed);
 });
 
@@ -52,7 +52,7 @@ test('draws lines and circles, and a drag is one undo step', async ({ page }) =>
   await drag(page, 10, 10, 90, 30);
   await expect.poll(black).not.toBe(start);
   const solid = await black();
-  await page.getByRole('button', { name: '復原' }).click();
+  await page.getByRole('button', { name: '上一步' }).click();
   await expect.poll(black).toBe(start);
   await page.getByLabel('空心').check();
   await drag(page, 10, 10, 90, 30);

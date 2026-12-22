@@ -69,7 +69,7 @@ test('prints the chart with its yarn key and without buttons', async ({ page }) 
   await expect(view).toContainText('80 針 × 112 行');
   await expect(view.getByText('線 A', { exact: true })).toBeVisible();
   await expect(view.getByRole('img')).toBeVisible();
-  await expect(page.getByRole('button', { name: '復原' })).toBeHidden();
+  await expect(page.getByRole('button', { name: '上一步' })).toBeHidden();
 });
 
 test('the backup of a very tall picture can be imported again', async ({ page }) => {

@@ -5,7 +5,7 @@ import { ColorField, TextField } from './fields';
 import { newYarns, SYMBOLS } from './image';
 import { NumberField } from './NumberField';
 
-export const MAX_YARNS = 12;
+export const MAX_YARNS = 24;
 
 interface Props {
   design: Design;
@@ -74,7 +74,7 @@ export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChang
           </button>
         </div>
         <p className="hint">
-          改線色只會換顏色，不會動到格子。新增的線可以用畫筆畫上去；想讓圖片也用到，到「圖片」模式重新轉換。
+          改線色只會換顏色，不會動到格子。新增的線可以用畫筆畫上去；想讓圖片也用到，到「圖片」模式點選圖塊，用「重新轉換」選擇。
         </p>
       </section>
 

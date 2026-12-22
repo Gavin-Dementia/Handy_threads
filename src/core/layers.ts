@@ -149,6 +149,20 @@ export function copyShapeToAll(design: Design, fromId: string): Design {
   return { ...design, shapes };
 }
 
-export function clearShape(design: Design, sizeId: string): Design {
-  return { ...design, shapes: without(design.shapes, sizeId) };
+const DRAWN = { picture: 'placements', color: 'paint', stitch: 'stitches', shape: 'shapes' } as const;
+
+/** Empties one size of what one mode puts there. Blocks stay in the list. */
+export function clearLayer(design: Design, sizeId: string, what: keyof typeof DRAWN): Design {
+  const key = DRAWN[what];
+  const here = design[key][sizeId];
+  const empty = !here || (Array.isArray(here) ? here.length === 0 : Object.keys(here.marks).length === 0);
+  return empty ? design : { ...design, [key]: without<unknown>(design[key], sizeId) };
+}
+
+/** Empties every size. Blocks, yarns, sizes and gauge stay. */
+export function startOver(design: Design): Design {
+  const { placements, paint, stitches, shapes, highlights } = design;
+  const empty = [paint, stitches, shapes, highlights].every((layers) => Object.values(layers).every(({ marks }) => Object.keys(marks).length === 0))
+    && Object.values(placements).every((list) => list.length === 0);
+  return empty ? design : { ...design, placements: {}, paint: {}, stitches: {}, shapes: {}, highlights: {} };
 }

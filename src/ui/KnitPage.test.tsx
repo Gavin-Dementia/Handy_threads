@@ -22,10 +22,10 @@ const design = makeDesign({
 function Harness({ progress = {}, use = design }: { progress?: Record<string, number>; use?: Design }) {
   const [state, dispatch] = useReducer(editorReducer, makeProject({ design: use, progress }), initialState);
   const [sizeId, setSizeId] = useState('s');
-  return <KnitPage project={state.project} dispatch={dispatch} sizeId={sizeId} onSize={setSizeId} />;
+  return <KnitPage project={state.project} dispatch={dispatch} sizeId={sizeId} onSize={setSizeId} centred={false} onCentred={() => {}} />;
 }
 const next = () => userEvent.click(screen.getByRole('button', { name: '+1 行' }));
-const undo = () => userEvent.click(screen.getByRole('button', { name: '復原' }));
+const undo = () => userEvent.click(screen.getByRole('button', { name: '上一步' }));
 
 test('shows the row to knit, its direction and its colours', async () => {
   render(<Harness />);
@@ -38,7 +38,7 @@ test('shows the row to knit, its direction and its colours', async () => {
 });
 test('undo goes back one tap', async () => {
   render(<Harness />);
-  expect(screen.getByRole('button', { name: '復原' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '上一步' })).toBeDisabled();
   await next();
   await next();
   await undo();

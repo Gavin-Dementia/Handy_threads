@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { versionGrid } from './blocks';
 import { setCells } from './chart';
-import { addPicture, addVersion, convert, countsFor, isEmpty, reconvert, recolor, rowsForCols } from './convert';
+import { addPicture, addVersion, convert, countsFor, isEmpty, matchColors, reconvert, recolor, rowsForCols } from './convert';
 import { TRANSPARENT } from './grid';
 import { turnShown } from './placing';
 import { makeDesign, makeYarn } from './testing';
-import type { Block, Design, Rgb, RgbaImage } from './types';
+import type { Block, Design, PictureColor, Rgb, RgbaImage } from './types';
 
 const gauge = { stitchesPer10cm: 20, rowsPer10cm: 28 };
 const [GREY, WHITE, RED]: Rgb[] = [[128, 128, 128], [255, 255, 255], [200, 0, 0]];
@@ -110,4 +110,50 @@ test('new yarns are refused once anything else depends on the old ones', () => {
     { ...base, blocks: [{ ...block, pictureId: null }] },
   ]) expect(again(d)).toBe(d);
   expect(again(base).yarns).toHaveLength(1);
+});
+
+describe('the colours of a picture', () => {
+  const PINK: Rgb = [230, 120, 150];
+  const yarn = (yarnId: string) => ({ yarnId });
+  test('share a yarn that looks the same, and otherwise ask for a new one', () => {
+    const { yarns } = makeDesign();
+    expect(matchColors([[252, 253, 255], RED, [130, 127, 128], PINK], yarns, 20)).toEqual([yarn('白'), 'new', yarn('灰'), 'new']);
+  });
+  test('take the closest yarn once there is no room for new ones', () => {
+    const { yarns } = makeDesign();
+    expect(matchColors([RED, [250, 230, 235]], yarns, 1)).toEqual(['new', yarn('白')]);
+    expect(matchColors([RED], [], 5)).toEqual(['new']);
+  });
+
+  const options = { widthCm: 1.5, sameSize: true, clean: false };
+  const add = (colors: PictureColor[], d = makeDesign({ yarns: [makeYarn('灰', GREY), makeYarn('白', WHITE), makeYarn('紅', RED)] })) => {
+    let n = 0;
+    return addPicture(d, image('gwr', 'gwr', 'gwr'), { dataUrl: 'x', aspect: 1 }, '花', 's', { ...options, colors }, () => `n${n++}`);
+  };
+  const used = (block: Block) => new Set(versionGrid(block.versions[0]).cells);
+  test('go to the chosen yarns, even when another yarn is closer', () => {
+    const { block } = add([{ color: GREY, yarnId: '白' }, { color: WHITE, yarnId: '紅' }, { color: RED, yarnId: '紅' }]);
+    expect(used(block)).toEqual(new Set([1, 2]));
+    expect(block.colors).toHaveLength(3);
+  });
+  test('are see-through when left out or given to the background yarn', () => {
+    const { block } = add([{ color: GREY, yarnId: '灰' }, { color: WHITE, yarnId: null }, { color: RED, yarnId: '紅' }]);
+    expect(used(block)).toEqual(new Set([TRANSPARENT, 2]));
+  });
+  test('fall back to the closest yarn when theirs is gone', () => {
+    expect(used(add([{ color: RED, yarnId: 'gone' }]).block)).toEqual(new Set([2]));
+  });
+  test('are remembered for converting again, and can be changed then', () => {
+    const colors = [{ color: GREY, yarnId: '白' }, { color: WHITE, yarnId: '白' }, { color: RED, yarnId: '紅' }];
+    const { design, block } = add(colors);
+    const photo = image('gwr', 'gwr', 'gwr');
+    const id = block.versions[0].id;
+    const again = reconvert(design, id, photo, 6, false).blocks.at(-1)!;
+    expect(used(again)).toEqual(new Set([1, 2]));
+    const changed = colors.map((c) => ({ ...c, yarnId: '紅' }));
+    const other = reconvert(design, id, photo, 6, false, changed).blocks.at(-1)!;
+    expect(used(other)).toEqual(new Set([2]));
+    expect(other.colors).toEqual(changed);
+    expect(used({ ...block, versions: [addVersion(design, block.id, photo, 6, false, 'own').blocks.at(-1)!.versions.at(-1)!] })).toEqual(new Set([1, 2]));
+  });
 });

@@ -5,7 +5,7 @@ import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Clip, type Dire
 import { buildChart, floodCells, surfaceSize, type CellPosition } from '../core/chart';
 import { findClashes } from '../core/colorClash';
 import { NO_STITCH, TRANSPARENT } from '../core/grid';
-import { applyInk, clearHighlight, clearShape, copyShapeToAll, toggleHighlight, type Ink } from '../core/layers';
+import { applyInk, clearHighlight, clearLayer, copyShapeToAll, startOver, toggleHighlight, type Ink } from '../core/layers';
 import {
   copyPlacement, detachPlacement, movePlacement, removePlacement, saveArea, stackPlacement, sticksOut, timesPlaced, turnShown, updatePlacement,
 } from '../core/placing';
@@ -31,7 +31,7 @@ import { SymbolPanel } from './SymbolPanel';
 import { SymbolStyleBar } from './SymbolStyleBar';
 import { useChart } from './useChart';
 import { WholeProject } from './WholeProject';
-import { MAX_YARNS, YarnPanel } from './YarnPanel';
+import { YarnPanel } from './YarnPanel';
 
 type Area = [CellPosition, CellPosition];
 /** A copied area following the pointer. `from` is set when moving instead of copying: its top left corner. */
@@ -50,9 +50,11 @@ const NOTHING_THERE: Record<Layer, string> = {
 const QUESTIONS: Record<Question, { title: string; text: string; yes: string }> = {
   cut: { title: '會切掉畫過的部分', text: '改小後，上方或左邊有畫過的部分會被切掉。目前的版本會保留，之後可以還原。', yes: '切掉' },
   reconvert: { title: '手動修改會被蓋掉', text: '這個圖塊修改過。重新轉換會照原圖重做，修改的格子會被蓋掉。目前的版本會保留，之後可以還原。', yes: '重新轉換' },
-  layout: { title: '其他尺寸的圖塊會被取代', text: '其他尺寸已經有圖塊。套用後會換成這個尺寸的排法，按「復原」可以回到現在。', yes: '套用' },
-  deleteBlock: { title: '圖塊還放在織片上', text: '刪除後，每個尺寸上的這個圖塊都會消失，按「復原」可以拿回來。', yes: '刪除圖塊' },
+  layout: { title: '其他尺寸的圖塊會被取代', text: '其他尺寸已經有圖塊。套用後會換成這個尺寸的排法，按「上一步」可以回到現在。', yes: '套用' },
+  deleteBlock: { title: '圖塊還放在織片上', text: '刪除後，每個尺寸上的這個圖塊都會消失，按「上一步」可以拿回來。', yes: '刪除圖塊' },
+  restart: { title: '從頭開始', text: '每個尺寸的織片都會清空：放上的圖塊、畫的顏色、針法、外形和高亮。圖塊清單、線色、尺寸、密度和編織進度會留下。目前的版本會保留，之後可以還原。', yes: '全部清空' },
 };
+const DRAWN_HERE: Record<Mode, string> = { picture: '圖塊擺放', color: '上色', stitch: '針法', shape: '外形' };
 const cornerOf = ([a, b]: Area): CellPosition => ({ col: Math.min(a.col, b.col), row: Math.min(a.row, b.row) });
 
 interface Props {
@@ -339,6 +341,13 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
     setArea(null);
     setDone({ text: `已存成「${next.blocks.at(-1)!.name}」。在圖塊清單按「放上」就能使用。`, design: next });
   }
+  function clearDrawn() {
+    const next = clearLayer(design, sizeId, mode);
+    setArea(null);
+    setFloating(null);
+    apply(next);
+    setDone({ text: `已清除尺寸 ${size.name} 的${DRAWN_HERE[mode]}。按「上一步」可以拿回來。`, design: next });
+  }
   const usedStitches = [...new Set(fabric.stitches.map((s) => s.id))].map((id) => stitchById(id)!);
   const chosenStitch = stitchId === null ? null : stitchById(stitchId)!;
   const shaped = Object.keys(design.shapes[sizeId]?.marks ?? {}).length > 0;
@@ -363,9 +372,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
         {importing && (
           <ImageImport
             title="匯入圖片" nameLabel="圖塊名稱" size={size} severalSizes={design.sizes.length > 1}
-            colors={Object.keys(design.pictures).length === 0 && design.yarns.length < MAX_YARNS
-              ? { label: '從圖片加入幾種線色', start: Math.min(3, MAX_YARNS - design.yarns.length), least: 0, most: MAX_YARNS - design.yarns.length }
-              : undefined}
+            design={design}
             onCancel={() => setImporting(false)}
             onDone={(url, image, { given, fileName }, choice) => {
               const next = importPicture(latest.current, sizeId, given || fileName || '圖案', url, image, choice);
@@ -393,8 +400,16 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
             ))}
           </div>
           <div className="labelled">
-            <button disabled={past.length === 0} onClick={() => dispatch({ type: 'undo' })}>復原</button>
-            <button disabled={future.length === 0} onClick={() => dispatch({ type: 'redo' })}>重做</button>
+            <button disabled={past.length === 0} onClick={() => dispatch({ type: 'undo' })}>上一步</button>
+            <button disabled={future.length === 0} onClick={() => dispatch({ type: 'redo' })}>下一步</button>
+            {!editing && (
+              <button
+                disabled={clearLayer(design, sizeId, mode) === design} title={`清掉尺寸 ${size.name} 的${DRAWN_HERE[mode]}，其他模式和尺寸不變`}
+                onClick={clearDrawn}
+              >
+                清除編輯
+              </button>
+            )}
           </div>
           <DisplayMenu view={view} onView={onView} yarns={design.symbolStyle.yarns} onYarns={(yarns) => apply({ ...design, symbolStyle: { ...design.symbolStyle, yarns } })}
             outline={design.outline} onOutline={(outline) => apply({ ...design, outline })}>
@@ -444,7 +459,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
             <button onClick={() => setArea(null)}>取消選取</button>
           </div>
         )}
-        {done?.design === design && workspace === 'picture' && <p role="status">{done.text}</p>}
+        {done?.design === design && <p role="status">{done.text}</p>}
         {chosen && (
           <div className="toolbar" role="group" aria-label="圖塊操作">
             <button onClick={() => { setEdited({ versionId: chosen.versionId, sizeId }); setTool('pen'); }}>編輯圖塊</button>
@@ -561,7 +576,6 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
               <p className="hint">用「去掉針」畫出領口、袖襱或斜邊。針數、用線量和每行說明會跟著變。外形屬於目前的尺寸 {size.name}。</p>
               <div className="actions">
                 {design.sizes.length > 1 && <button disabled={!shaped} onClick={() => apply(copyShapeToAll(design, sizeId))}>外形套用到其他尺寸</button>}
-                <button disabled={!shaped} onClick={() => apply(clearShape(design, sizeId))}>清除外形</button>
               </div>
             </section>
           )}
@@ -572,6 +586,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, vi
         >
           <button onClick={() => void exportPng()}>匯出 PNG</button>
           <button onClick={() => { setExportFailed(false); setPrinting(true); }} disabled={printing}>列印</button>
+          <button disabled={startOver(design) === design} onClick={() => apply(startOver(design), 'restart')}>從頭開始</button>
           {project.previousDesign && <button onClick={() => dispatch({ type: 'restorePrevious' })}>還原上一版</button>}
         </WholeProject>
       </aside>

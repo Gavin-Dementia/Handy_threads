@@ -140,8 +140,8 @@ describe('YarnPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: '新增線' }));
     expect(onChange.mock.calls[0][0].yarns[2]).toMatchObject({ name: '線 A', symbol: '●' });
   });
-  test('adds up to 12 yarns', () => {
-    yarns(makeDesign({ yarns: Array.from({ length: 12 }, (_, i) => makeYarn(`y${i}`, [i, i, i])) }));
+  test('adds up to 24 yarns', () => {
+    yarns(makeDesign({ yarns: Array.from({ length: 24 }, (_, i) => makeYarn(`y${i}`, [i, i, i])) }));
     expect(screen.getByRole('button', { name: '新增線' })).toBeDisabled();
   });
 });

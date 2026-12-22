@@ -1,13 +1,13 @@
 import { defaultStyle } from './SymbolStyleBar';
-import { addPicture, type ConvertOptions } from '../core/convert';
+import { addPicture, type ColorUse, type ConvertOptions } from '../core/convert';
 import { gridSize } from '../core/gauge';
 import { extractPalette } from '../core/palette';
 import { placeVersion, updatePlacement } from '../core/placing';
-import type { Design, Gauge, Picture, Project, Rgb, RgbaImage, Yarn } from '../core/types';
+import type { Design, Gauge, Picture, PictureColor, Project, Rgb, RgbaImage, Yarn } from '../core/types';
 import { newId } from '../platform/id';
 
 const MAX_SIDE = 2000;
-export const SYMBOLS = ['', '●', '✕', '▲', '■', '○', '◆', '＋', '△', '□', '◇', '★'];
+export const SYMBOLS = ['', '●', '✕', '▲', '■', '○', '◆', '＋', '△', '□', '◇', '★', '▼', '▽', '◎', '▶', '◀', '▷', '◁', '⊕', '⊗', '⊙', '☆', '＃'];
 
 export interface Crop {
   x: number;
@@ -59,6 +59,26 @@ export function newYarns(colors: Rgb[], existing: Yarn[] = []): Yarn[] {
     return yarn;
   });
 }
+
+/** A colour found in a picture and what to knit it with. */
+export interface ColorPick { color: Rgb; use: ColorUse }
+/** Adds the new yarns that were asked for. */
+export function settleColors(yarns: Yarn[], picks: ColorPick[]): { yarns: Yarn[]; colors: PictureColor[] } {
+  const added = newYarns(picks.filter((p) => p.use === 'new').map((p) => p.color), yarns);
+  const rest = [...added];
+  const colors = picks.map(({ color, use }) => ({ color, yarnId: use === 'none' ? null : use === 'new' ? rest.shift()!.id : use.yarnId }));
+  return { yarns: [...yarns, ...added], colors };
+}
+export const MAX_PICTURE_COLORS = 12;
+
+/** Small enough to look for colours and show the result while the form is being filled in. */
+export function sampleOf(bitmap: ImageBitmap, crop: Crop): RgbaImage {
+  const scale = Math.min(1, 400 / Math.max(crop.width, crop.height));
+  const [width, height] = [crop.width, crop.height].map((v) => Math.max(1, Math.round(v * scale)));
+  const { ctx } = draw(bitmap, crop, width, height);
+  return { width, height, data: ctx.getImageData(0, 0, width, height).data as Uint8ClampedArray };
+}
+
 export const yarnsFromImage = (image: RgbaImage, count: number, existing: Yarn[] = []): Yarn[] =>
   newYarns(extractPalette(image, count), existing);
 
@@ -93,14 +113,14 @@ const startProject = (name: string, start: Start): Project => ({
   progress: {},
 });
 
-export interface ImportChoice extends ConvertOptions {
-  /** How many yarns to take from the picture. */
-  newColors: number;
+export interface ImportChoice extends Omit<ConvertOptions, 'colors'> {
+  picks: ColorPick[];
 }
 /** Width that leaves room around a picture on a fabric of this size. */
 export const roomyWidth = (size: { widthCm: number; heightCm: number }, aspect: number): number =>
   Math.round(Math.min(size.widthCm * 0.6, (size.heightCm * 0.7) / aspect) * 10) / 10;
 
+export const FIRST_GAUGE: Gauge = { stitchesPer10cm: 20, rowsPer10cm: 28 };
 export const FIRST_SIZE = { name: 'S', widthCm: 40, heightCm: 40 };
 const FIRST_SIZES = [FIRST_SIZE, { name: 'M', widthCm: 50, heightCm: 50 }, { name: 'L', widthCm: 60, heightCm: 60 }];
 const FROM_TOP_CM = 8;
@@ -110,10 +130,11 @@ const pictureOf = (dataUrl: string, image: RgbaImage): Picture => ({ dataUrl, as
 /** The picture is placed on every size, a little below the upper edge. */
 export function newProject(name: string, blockName: string, dataUrl: string, image: RgbaImage, choice: ImportChoice): Project {
   const sizes = FIRST_SIZES.map((size) => ({ ...size, id: newId() }));
+  const { yarns, colors } = settleColors([], choice.picks);
   const project = startProject(name, {
-    source: 'image', gauge: { stitchesPer10cm: 20, rowsPer10cm: 28 }, sizes, yarns: yarnsFromImage(image, Math.max(1, choice.newColors)),
+    source: 'image', gauge: FIRST_GAUGE, sizes, yarns,
   });
-  let { design, block } = addPicture(project.design, image, pictureOf(dataUrl, image), blockName, sizes[0].id, choice, newId);
+  let { design, block } = addPicture(project.design, image, pictureOf(dataUrl, image), blockName, sizes[0].id, { ...choice, colors }, newId);
   for (const [i, size] of sizes.entries()) {
     const id = newId();
     const version = block.versions[i];
@@ -128,8 +149,8 @@ export function newProject(name: string, blockName: string, dataUrl: string, ima
 
 /** Adds a picture to a project and places it on the size being looked at. */
 export function importPicture(design: Design, sizeId: string, blockName: string, dataUrl: string, image: RgbaImage, choice: ImportChoice) {
-  const yarns = choice.newColors > 0 ? [...design.yarns, ...yarnsFromImage(image, choice.newColors, design.yarns)] : design.yarns;
-  const added = addPicture({ ...design, yarns }, image, pictureOf(dataUrl, image), blockName, sizeId, choice, newId);
+  const { yarns, colors } = settleColors(design.yarns, choice.picks);
+  const added = addPicture({ ...design, yarns }, image, pictureOf(dataUrl, image), blockName, sizeId, { ...choice, colors }, newId);
   const version = added.block.versions.find((v) => v.sizeId === sizeId)!;
   const placementId = newId();
   return { design: placeVersion(added.design, sizeId, version.id, placementId), placementId };

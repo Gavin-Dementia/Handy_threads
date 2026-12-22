@@ -124,14 +124,14 @@ describe('questions asked by the caller', () => {
     const design = { ...s.project.design, blocks: [], placements: {} };
     return { s, design, asked: editorReducer(s, { type: 'applyDesign', design, ask: reason }) };
   };
-  test.each(['reconvert', 'layout', 'deleteBlock'] as const)('%s waits, can be cancelled and undone', (reason) => {
+  test.each(['reconvert', 'layout', 'deleteBlock', 'restart'] as const)('%s waits, can be cancelled and undone', (reason) => {
     const { s, design, asked } = ask(reason);
     expect(asked.project).toBe(s.project);
     expect(asked.pending?.reason).toBe(reason);
     expect(editorReducer(asked, { type: 'cancelPending' })).toEqual(s);
     const done = editorReducer(asked, { type: 'confirmPending' });
     expect(done.project.design).toEqual(design);
-    expect(done.project.previousDesign).toEqual(reason === 'reconvert' ? s.project.design : null);
+    expect(done.project.previousDesign).toEqual(reason === 'reconvert' || reason === 'restart' ? s.project.design : null);
     expect(editorReducer(done, { type: 'undo' }).project.design).toEqual(s.project.design);
   });
 });

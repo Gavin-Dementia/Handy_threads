@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import type { RgbaImage } from '../core/types';
-import { cropToDataUrl, decodeImage, loadImage, roomyWidth, type Crop, type ImportChoice } from './image';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { countsFor } from '../core/convert';
+import type { Design, RgbaImage } from '../core/types';
+import { cropToDataUrl, decodeImage, loadImage, roomyWidth, sampleOf, type Crop, type ImportChoice } from './image';
 import { NumberField } from './NumberField';
+import { PictureColors, usePictureColors } from './PictureColors';
 
 interface Props {
   title: string;
@@ -10,8 +12,8 @@ interface Props {
   size: { name: string; widthCm: number; heightCm: number };
   /** Whether there are other sizes, whose blocks may follow their width. */
   severalSizes: boolean;
-  /** Taking yarns from the picture; left out when the project has a picture already. */
-  colors?: { label: string; start: number; least: number; most: number };
+  /** Yarns and gauge to convert with; no yarns yet for a new project. */
+  design: Pick<Design, 'yarns' | 'backgroundIndex' | 'gauge'>;
   /** `fileName` is the name of the picture without its ending. */
   onDone(imageDataUrl: string, image: RgbaImage, names: { given: string; fileName: string }, choice: ImportChoice): void | Promise<void>;
   onCancel(): void;
@@ -22,7 +24,7 @@ type Drag = { kind: Corner | 'move'; startX: number; startY: number; crop: Crop 
 const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se'];
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-export function ImageImport({ title, nameLabel, size, severalSizes, colors, onDone, onCancel }: Props) {
+export function ImageImport({ title, nameLabel, size, severalSizes, design, onDone, onCancel }: Props) {
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [crop, setCrop] = useState<Crop>({ x: 0, y: 0, width: 1, height: 1 });
   const [name, setName] = useState('');
@@ -31,8 +33,11 @@ export function ImageImport({ title, nameLabel, size, severalSizes, colors, onDo
   const [width, setWidth] = useState<number | null>(null);
   const [sameSize, setSameSize] = useState(false);
   const [clean, setClean] = useState(false);
-  const [newColors, setNewColors] = useState(colors?.start ?? 0);
   const widthCm = width ?? roomyWidth(size, crop.height / crop.width);
+  // Looking for colours again takes a moment, so dragging the frame does not wait for it.
+  const settledCrop = useDeferredValue(crop);
+  const sample = useMemo(() => bitmap && sampleOf(bitmap, settledCrop), [bitmap, settledCrop]);
+  const colors = usePictureColors(sample, design);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   /** False once the form was cancelled or left. */
@@ -109,7 +114,7 @@ export function ImageImport({ title, nameLabel, size, severalSizes, colors, onDo
       const url = await cropToDataUrl(bitmap!, crop);
       const image = await loadImage(url);
       if (!open.current) return;
-      await onDone(url, image, { given: name.trim(), fileName }, { widthCm, sameSize, clean, newColors });
+      await onDone(url, image, { given: name.trim(), fileName }, { widthCm, sameSize, clean, picks: colors.picks });
     } catch {
       setError('處理圖片時發生問題，請換一張較小的圖片再試');
       setBusy(false);
@@ -171,20 +176,15 @@ export function ImageImport({ title, nameLabel, size, severalSizes, colors, onDo
           )}
           <div className="fields">
             <NumberField label={`圖案寬度（尺寸 ${size.name}）`} value={widthCm} onCommit={setWidth} suffix="cm" />
-            {colors && (
-              <NumberField
-                label={colors.label} rule="nonNegative" value={newColors} onCommit={setNewColors} suffix="種"
-                validate={(v) => (Number.isInteger(v) && v >= colors.least && v <= colors.most ? null : `請輸入 ${colors.least} 到 ${colors.most} 的整數`)}
-              />
-            )}
           </div>
           <label className="check"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />清除孤立針</label>
-          <p className="hint">{colors ? '寬度和顏色之後都能再改。' : '會用現有的線色。需要別的顏色時，先到「上色」新增線。'}</p>
+          <PictureColors colors={colors} image={sample} design={design} counts={countsFor(widthCm, settledCrop.height / settledCrop.width, design.gauge)} clean={clean} />
+          <p className="hint">寬度和顏色之後都能再改。</p>
         </>
       )}
       <div className="actions">
         <button onClick={onCancel}>取消</button>
-        {bitmap && <button className="primary" disabled={busy} onClick={() => void finish()}>使用這張圖</button>}
+        {bitmap && <button className="primary" disabled={busy || colors.picks.length === 0} onClick={() => void finish()}>使用這張圖</button>}
       </div>
     </section>
   );

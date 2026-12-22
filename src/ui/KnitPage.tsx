@@ -16,9 +16,12 @@ interface Props {
   dispatch(action: EditorAction): void;
   sizeId: string;
   onSize(id: string): void;
+  /** Whether the current row always returns to the middle. */
+  centred: boolean;
+  onCentred(centred: boolean): void;
 }
 
-export function KnitPage({ project, dispatch, sizeId, onSize }: Props) {
+export function KnitPage({ project, dispatch, sizeId, onSize, centred, onCentred }: Props) {
   const { design } = project;
   const { grid, stitches, highlight } = useChart(design, sizeId);
   const [zoom, setZoom] = useState(1);
@@ -63,6 +66,7 @@ export function KnitPage({ project, dispatch, sizeId, onSize }: Props) {
         </div>
         <label className="check"><input type="checkbox" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
         <label className="check"><input type="checkbox" checked={pale} onChange={(e) => setPale(e.target.checked)} />淡化線色</label>
+        <label className="check"><input type="checkbox" checked={centred} onChange={(e) => onCentred(e.target.checked)} />自動置中</label>
         <div className="zoom">
           <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
           <button aria-label="放大" onClick={() => changeZoom(zoom * 1.4)}>＋</button>
@@ -71,7 +75,7 @@ export function KnitPage({ project, dispatch, sizeId, onSize }: Props) {
 
       <ChartCanvas
         grid={grid} design={shown} view={pale ? 'symbol' : 'grid'} symbols={symbols} stitches={stitches} highlight={highlight} zoom={zoom} onZoom={changeZoom}
-        fit="width" currentRow={done ? undefined : current}
+        fit="width" currentRow={done ? undefined : current} centred={centred}
       />
 
       <section className="row-now">
@@ -109,7 +113,7 @@ export function KnitPage({ project, dispatch, sizeId, onSize }: Props) {
             validate={(v) => (Number.isInteger(v) && v <= grid.rows ? null : `請輸入 1 到 ${grid.rows}`)}
             onCommit={(v) => go(v - 1)}
           />
-          <button disabled={completed === 0 && history.length === 0} onClick={undo}>復原</button>
+          <button disabled={completed === 0 && history.length === 0} onClick={undo}>上一步</button>
           <button className="primary next" disabled={done} onClick={() => go(completed + 1)}>+1 行</button>
         </div>
       </section>

@@ -21,6 +21,7 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   const [chosenSize, setSizeId] = useState(project.design.sizes[0].id);
   const [page, setPage] = useState<Mode | 'knit'>(() => (matchMedia('(max-width: 759px)').matches && !isUntouched(initial) ? 'knit' : initial.design.source === 'blank' ? 'stitch' : 'picture'));
   // Kept here, so that a look at the knitting view does not reset them.
+  const [centred, setCentred] = useState(false);
   const [views, setViews] = useState(DEFAULT_VIEWS);
   // The chosen size may have been deleted or undone away.
   const sizeId = project.design.sizes.some((s) => s.id === chosenSize) ? chosenSize : project.design.sizes[0].id;
@@ -49,7 +50,7 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
         </div>
       )}
       {page === 'knit' ? (
-        <KnitPage project={project} dispatch={dispatch} sizeId={sizeId} onSize={setSizeId} />
+        <KnitPage project={project} dispatch={dispatch} sizeId={sizeId} onSize={setSizeId} centred={centred} onCentred={setCentred} />
       ) : (
         <DesignView
           state={state}

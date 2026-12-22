@@ -73,9 +73,9 @@ test('paints, fills, picks and undoes', async ({ page }) => {
   const painted = await motifStitches(page);
 
   // One drag is one undo step
-  await page.getByRole('button', { name: '復原' }).click();
+  await page.getByRole('button', { name: '上一步' }).click();
   await expect.poll(() => canvasPixel(page, x, y)).toEqual(before);
-  await page.getByRole('button', { name: '重做' }).click();
+  await page.getByRole('button', { name: '下一步' }).click();
   await expect.poll(() => motifStitches(page)).toBe(painted);
 
   await page.getByRole('button', { name: '取色' }).click();
@@ -209,7 +209,7 @@ test('pinching with the fill tool does not fill', async ({ page }) => {
   });
   await page.waitForTimeout(200);
   expect(await motifStitches(page)).toBe(before);
-  await expect(page.getByRole('button', { name: '復原' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '上一步' })).toBeDisabled();
 });
 
 test('a second tab cannot overwrite newer work', async ({ page, context }) => {

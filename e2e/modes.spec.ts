@@ -216,3 +216,38 @@ test.describe('on a phone', () => {
     }
   });
 });
+
+test('clearing takes away what this mode drew on this size; starting over empties everything after asking', async ({ page }) => {
+  await createBlank(page);
+  const clear = page.getByRole('button', { name: '清除編輯' });
+  await expect(clear).toBeDisabled();
+  await page.getByRole('button', { name: '新增線' }).click();
+  await page.getByRole('button', { name: '用 線 B 作畫' }).click();
+  await page.mouse.click(...await at(page, 5, 5));
+  await goTo(page, '針法');
+  await page.getByRole('button', { name: /上針/ }).first().click();
+  await page.mouse.click(...await at(page, 8, 8));
+  await expect(page.getByText('用到的針法：上針')).toBeVisible();
+  await clear.click();
+  await expect(page.getByText(/已清除尺寸 1 的針法/)).toBeVisible();
+  await expect(page.getByText(/用到的針法/)).toHaveCount(0);
+  await expect(clear).toBeDisabled();
+  await goTo(page, '上色');
+  await expect(clear).toBeEnabled();
+  await page.getByRole('button', { name: '上一步' }).click();
+  await expect(page.getByText('用到的針法：上針')).toBeVisible();
+
+  await openProject(page);
+  await page.getByRole('button', { name: '從頭開始' }).click();
+  const question = page.getByRole('alertdialog', { name: '從頭開始' });
+  await question.getByRole('button', { name: '取消' }).click();
+  await expect(page.getByText('用到的針法：上針')).toBeVisible();
+  await page.getByRole('button', { name: '從頭開始' }).click();
+  await question.getByRole('button', { name: '全部清空' }).click();
+  await expect(page.getByText(/用到的針法/)).toHaveCount(0);
+  await expect(clear).toBeDisabled();
+  await expect(page.getByRole('button', { name: '從頭開始' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '用 線 B 作畫' })).toBeVisible();
+  await page.getByRole('button', { name: '還原上一版' }).click();
+  await expect(page.getByText('用到的針法：上針')).toBeVisible();
+});

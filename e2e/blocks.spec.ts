@@ -75,7 +75,7 @@ test('dragging moves a block; four turns and undo bring it back', async ({ page 
   await expect(page.getByLabel('距右')).toHaveValue('12');
   await expect(page.getByLabel('距下')).toHaveValue('5');
   await expect(chosen(page)).toContainText('織片上 3 針 × 2 行');
-  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: '復原' }).click();
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: '上一步' }).click();
   await expect(page.getByLabel('距右')).toHaveValue('9');
   await act(page, '移除');
   await expect(actions(page)).toHaveCount(0);
@@ -125,8 +125,8 @@ test('editing ends when the block is undone or the mode changes', async ({ page 
   await page.keyboard.press('Control+z');
   await expect(page.getByText('織片 20 針 × 20 行')).toBeVisible();
   await expect(page.getByText(/^正在編輯/)).toHaveCount(0);
-  await page.getByRole('button', { name: '重做' }).click();
-  await page.getByRole('button', { name: '重做' }).click();
+  await page.getByRole('button', { name: '下一步' }).click();
+  await page.getByRole('button', { name: '下一步' }).click();
   await click(page, 8, 9);
   await act(page, '編輯圖塊');
   await goTo(page, '上色');
@@ -184,13 +184,16 @@ test('touch-ups stay when the block moves away, and can be wiped off', async ({ 
   await expect(page.getByText(/^3 針，約/)).toBeVisible();
 });
 
-test('a second picture joins the first and uses its yarns', async ({ page }) => {
+test('the same picture again needs no further yarns', async ({ page }) => {
   await createProject(page);
   await goTo(page, '上色');
   const yarns = await page.getByRole('group', { name: /^線 / }).count();
   await goTo(page, '圖片');
   await expect(page.getByRole('button', { name: '重新自動選色' })).toBeVisible();
-  await addPicture(page, '花', CIRCLE);
+  const buffer = await drawImage(page, 200, 200, CIRCLE);
+  await page.getByRole('button', { name: '匯入圖片' }).click();
+  await page.getByLabel('選擇圖片').setInputFiles({ name: '花.png', mimeType: 'image/png', buffer });
+  await page.getByRole('button', { name: '使用這張圖' }).click();
   await expect(page.getByRole('listitem', { name: '圖塊 花' })).toBeVisible();
   await expect(chosen(page).getByRole('heading', { name: '選到的：花' })).toBeVisible();
   await expect(page.getByRole('button', { name: '重新自動選色' })).toHaveCount(0);
@@ -256,14 +259,69 @@ test('a blank chart takes a picture along with some yarns', async ({ page }) => 
   await expect(page.getByRole('button', { name: '用 線 B 作畫' })).toBeVisible();
 });
 
-test('says why a picture without a fitting yarn cannot be seen', async ({ page }) => {
-  await createBlank(page, 40, 40, '圖片');
-  const buffer = await drawImage(page, 60, 60, RED);
+/** Red and blue on white: nothing in it looks like the black circle of the first picture. */
+const FLOWER = `ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.fillStyle='#d02040';ctx.fillRect(10,5,20,50);ctx.fillStyle='#2050d0';ctx.fillRect(30,10,20,40);`;
+/** Colours on the chart, as r,g,b. */
+const shades = (page: Page) => page.getByTestId('chart').evaluate((el) => {
+  const c = el as HTMLCanvasElement;
+  const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+  const seen = new Set<string>();
+  for (let i = 0; i < data.length; i += 4) seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
+  return [...seen];
+});
+async function openImport(page: Page, name: string, script: string) {
+  const buffer = await drawImage(page, 60, 60, script);
   await page.getByRole('button', { name: '匯入圖片' }).click();
-  await page.getByLabel('選擇圖片').setInputFiles({ name: '花.png', mimeType: 'image/png', buffer });
-  await page.getByLabel('從圖片加入幾種線色').fill('0');
+  await page.getByLabel('選擇圖片').setInputFiles({ name: `${name}.png`, mimeType: 'image/png', buffer });
+  await expect(page.getByTestId('picture-preview')).toBeVisible();
+}
+const use = (page: Page, n: number) => page.getByLabel(`第 ${n} 種顏色用的線`);
+
+test('a second picture keeps its own colours and shares the yarns that are the same', async ({ page }) => {
+  await createProject(page);
+  await openImport(page, '花', FLOWER);
+  await setField(page, '從圖片挑幾種線色', 3);
+  await expect(use(page, 1).locator('option:checked')).toHaveText('線 A（底色，透明）');
+  await expect(use(page, 2).locator('option:checked')).toHaveText('新增一條線');
+  await expect(use(page, 3).locator('option:checked')).toHaveText('新增一條線');
   await page.getByRole('button', { name: '使用這張圖' }).click();
-  await expect(page.getByText(/這個圖塊的顏色都和底色最接近，所以看不到/)).toBeVisible();
+  await expect(chosen(page).getByRole('heading', { name: '選到的：花' })).toBeVisible();
+  await expect.poll(() => shades(page)).toEqual(expect.arrayContaining(['208,32,64', '32,80,208', '0,0,0']));
+  await goTo(page, '上色');
+  await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(6);
+  await page.getByRole('button', { name: '上一步' }).click();
+  await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(4);
+});
+
+test('a colour can be left out or given another yarn, on import and later', async ({ page }) => {
+  await createProject(page);
+  await openImport(page, '花', FLOWER);
+  await setField(page, '從圖片挑幾種線色', 3);
+  await use(page, 2).selectOption({ label: '不要（透明）' });
+  await use(page, 3).selectOption({ label: '線 B' });
+  await page.getByRole('button', { name: '使用這張圖' }).click();
+  await expect(chosen(page).getByRole('heading', { name: '選到的：花' })).toBeVisible();
+  expect(await shades(page)).not.toContain('208,32,64');
+  // Remembered, and changed afterwards
+  await expect(use(page, 2).locator('option:checked')).toHaveText('不要（透明）');
+  await expect(use(page, 3).locator('option:checked')).toHaveText('線 B');
+  await use(page, 2).selectOption({ label: '新增一條線' });
+  await page.getByRole('button', { name: '重新轉換這個大小' }).click();
+  await expect.poll(() => shades(page)).toContain('208,32,64');
+  await expect(use(page, 2).locator('option:checked')).toHaveText('線 E');
+  // Once more adds no second yarn of the same colour
+  await page.getByRole('button', { name: '重新轉換這個大小' }).click();
+  await expect(page.getByRole('button', { name: '重新轉換這個大小' })).toBeEnabled();
+  await goTo(page, '上色');
+  await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(5);
+});
+
+test('says why a picture without any colour of its own cannot be seen', async ({ page }) => {
+  await createBlank(page, 40, 40, '圖片');
+  await openImport(page, '花', RED);
+  await use(page, 1).selectOption({ label: '不要（透明）' });
+  await page.getByRole('button', { name: '使用這張圖' }).click();
+  await expect(page.getByText(/這個圖塊的顏色全是底色或透明，所以看不到/)).toBeVisible();
 });
 
 /** Every picture takes this long to read from now on. */
@@ -279,9 +337,9 @@ test('dragging over bare fabric keeps what can be redone', async ({ page }) => {
   await withBlock(page);
   await list(page).getByRole('button', { name: '放上 圖塊 1' }).click();
   await setField(page, '距右', 0);
-  await page.getByRole('button', { name: '復原' }).click();
+  await page.getByRole('button', { name: '上一步' }).click();
   await drag(page, [15, 15], [17, 17]);
-  await page.getByRole('button', { name: '重做' }).click();
+  await page.getByRole('button', { name: '下一步' }).click();
   await list(page).getByRole('button', { name: '選取織圖上的 圖塊 1' }).click();
   await expect(page.getByLabel('距右')).toHaveValue('0');
 });

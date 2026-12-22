@@ -8,7 +8,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 |---|---|---|
 | `src/core/` | 針數、排版、轉格子、外形、針法、用線量 | 純計算，只能引用同資料夾，不碰畫面和瀏覽器 |
 | `src/platform/` | 儲存和離線 | 只提供接口和實作 |
-| `src/ui/` | 電腦和手機畫面 | 不直接建立儲存，由 `src/main.tsx` 傳入 |
+| `src/ui/` | 畫面。設計針對電腦，「照著織」電腦和手機都要好用 | 不直接建立儲存，由 `src/main.tsx` 傳入 |
 | `e2e/` | 瀏覽器測試 | |
 
 `src/architecture.test.ts` 會檢查這些規則。
@@ -43,7 +43,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 |---|---|
 | `core/gauge.ts` | 針數、行數和 500 × 800 上限 |
 | `core/blocks.ts` | 圖塊的格子、鏡像、旋轉和疊放 |
-| `core/convert.ts` | 圖片轉成圖塊、重新轉換 |
+| `core/convert.ts` | 圖片轉成圖塊、重新轉換，圖片的顏色配線（`Block.colors` 記住選擇） |
 | `core/placing.ts` | 擺放、移動、上下層、另存、套用排法 |
 | `core/resize.ts` | 改尺寸和密度，並檢查會不會切掉內容 |
 | `core/checks.ts`、`core/projectFile.ts`、`core/oldProject.ts` | 檢查作品檔、轉換舊作品 |
@@ -66,7 +66,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `ui/WholeProject.tsx`、`ui/DisplayMenu.tsx` | 「整件作品」和「顯示」選單 |
 | `ui/NewProject.tsx`、`ui/BlankForm.tsx` | 選擇從圖片或空白織圖開始 |
 | `ui/KnitPage.tsx` | 照著織 |
-| `ui/editorState.ts` | 復原、重做和確認 |
+| `ui/editorState.ts` | 上一步、下一步和確認 |
 | `ui/useAutosave.ts` | 自動儲存，並避免兩個分頁互相覆蓋 |
 
 ## 複製、移動和翻轉

@@ -23,25 +23,29 @@ interface Props {
   onZoom(zoom: number): void;
   fit?: 'all' | 'width';
   currentRow?: number;
+  /** Always brings the current row back to the middle. Otherwise it stays at the height the user moved it to. */
+  centred?: boolean;
   floats?: Float[];
   clashes?: Clash[];
   stitches?: PlacedStitch[];
   highlight?: Uint8Array | null;
   selection?: [CellPosition, CellPosition];
-  /** When present, one finger paints and two fingers move and zoom. */
+  /** When present, one finger paints. Two fingers always move and zoom. */
   brush?: Brush;
 }
 
+interface Point { x: number; y: number }
+
 export const MAX_STITCH_PX = 48;
 
-export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, floats, clashes, stitches, highlight, selection, brush }: Props) {
+export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = 'all', currentRow, centred = false, floats, clashes, stitches, highlight, selection, brush }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const space = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   /** Only makes the chart redraw; the position itself is read from the frame. */
   const [, setScroll] = useState({ x: 0, y: 0 });
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pointers = useRef(new Set<number>());
   const painting = useRef(false);
   /** Where the mouse took hold of the chart while dragging it. */
   const held = useRef<{ x: number; y: number } | null>(null);
@@ -77,53 +81,112 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
     if (frame.width > 0 && zoom > maxZoom + 0.001) onZoom(maxZoom);
   });
 
-  // Keep the stitch under the pointer in place while zooming with the wheel, otherwise the middle of the view.
+  // Keep the stitch under the pointer or between the fingers in place while zooming, otherwise the middle of the view.
   const lastCell = useRef(cell);
   const anchor = useRef<{ x: number; y: number; col: number; row: number } | null>(null);
+  function holdAnchor() {
+    const { x, y, col, row } = anchor.current!;
+    const { width, height } = lastCell.current;
+    const el = scroller.current!;
+    const at = space.current!.getBoundingClientRect();
+    el.scrollLeft += at.left + col * width - x;
+    el.scrollTop += at.top + row * height - y;
+  }
+  /** Zooms so that the stitch at `from` ends up at `to`, both in the window. */
+  const zoomAt = useRef<(factor: number, from: Point, to?: Point) => void>(() => {});
+  zoomAt.current = (factor, from, to = from) => {
+    const at = space.current!.getBoundingClientRect();
+    anchor.current = { ...to, col: (from.x - at.left) / cell.width, row: (from.y - at.top) / cell.height };
+    flushSync(() => onZoom(zoom * factor));
+    // The fingers may also have moved without changing the size.
+    holdAnchor();
+    anchor.current = null;
+  };
   useLayoutEffect(() => {
     const el = scroller.current!;
     const kx = cell.width / lastCell.current.width;
     const ky = cell.height / lastCell.current.height;
     lastCell.current = cell;
     if (!Number.isFinite(kx) || !Number.isFinite(ky) || (kx === 1 && ky === 1)) return;
-    if (anchor.current) {
-      const { x, y, col, row } = anchor.current;
-      const at = space.current!.getBoundingClientRect();
-      el.scrollLeft += at.left + col * cell.width - x;
-      el.scrollTop += at.top + row * cell.height - y;
-      return;
-    }
+    if (anchor.current) return holdAnchor();
     el.scrollLeft = (el.scrollLeft + el.clientWidth / 2) * kx - el.clientWidth / 2;
     el.scrollTop = (el.scrollTop + el.clientHeight / 2) * ky - el.clientHeight / 2;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `cell` is a new object every time
   }, [cell.width, cell.height]);
 
-  // React listens to the wheel passively, which would let the browser zoom the whole page.
-  const zoomBy = useRef<(e: WheelEvent) => void>(() => {});
-  zoomBy.current = (e) => {
-    const at = space.current!.getBoundingClientRect();
-    anchor.current = { x: e.clientX, y: e.clientY, col: (e.clientX - at.left) / cell.width, row: (e.clientY - at.top) / cell.height };
-    const pixels = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY : e.deltaY * 33;
-    // One notch of a mouse wheel is 100: about 16 %.
-    flushSync(() => onZoom(zoom * Math.exp(-Math.max(-200, Math.min(200, pixels)) * 0.0015)));
-    anchor.current = null;
-  };
+  // React listens to the wheel and to touches passively, which would let the browser zoom the whole page.
   useEffect(() => {
     const el = scroller.current!;
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      zoomBy.current(e);
+      const pixels = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY : e.deltaY * 33;
+      // One notch of a mouse wheel is 100: about 16 %.
+      zoomAt.current(Math.exp(-Math.max(-200, Math.min(200, pixels)) * 0.0015), { x: e.clientX, y: e.clientY });
     };
+    /** Middle and distance of two fingers. */
+    let last: (Point & { spread: number }) | null = null;
+    const touch = (e: TouchEvent) => {
+      if (e.touches.length !== 2) {
+        last = null;
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+      const [a, b] = e.touches;
+      const now = {
+        x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+        spread: Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+      };
+      if (last && e.type === 'touchmove') zoomAt.current(now.spread / last.spread, last, now);
+      last = now;
+    };
+    const touches = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const;
     el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
+    for (const type of touches) el.addEventListener(type, touch, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      for (const type of touches) el.removeEventListener(type, touch);
+    };
   }, []);
 
+  // The current row keeps its height on the screen from row to row. A little below the middle at first:
+  // what is knitted lies below, what comes next above.
+  // Measured from the top, since the window grows and shrinks at the bottom with the text below it.
+  const place = useRef<number | null>(null);
+  /** Where the chart was last put by itself; any other position is the user's choice. */
+  const putAt = useRef<number | null>(null);
+  const [away, setAway] = useState(false);
+  const rowMiddle = () => (grid.rows - currentRow! + 0.5) * cell.height;
+  function toCurrentRow() {
+    const el = scroller.current!;
+    const room = el.clientHeight - margin;
+    const height = centred ? el.clientHeight / 2 : Math.max(cell.height / 2, Math.min(room - cell.height / 2, place.current ?? 0.6 * room));
+    el.scrollTop = rowMiddle() - height;
+    putAt.current = el.scrollTop;
+    setAway(false);
+  }
+  const lastRow = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (currentRow === undefined || frame.height === 0) return;
+    const key = `${currentRow}/${grid.rows}/${centred}`;
+    const sameRow = lastRow.current === key;
+    lastRow.current = key;
+    // While zooming with fingers or the wheel, the place under them counts.
+    if (sameRow && (anchor.current || (away && !centred))) return;
+    toCurrentRow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- scrolling away must not bring it back
+  }, [currentRow, grid.rows, cell.height, frame.height, centred]);
+
+  function scrolled() {
     const el = scroller.current!;
-    el.scrollTop = (grid.rows - currentRow + 0.5) * cell.height - el.clientHeight / 2;
-  }, [currentRow, grid.rows, cell.height, frame.height]);
+    setScroll({ x: el.scrollLeft, y: el.scrollTop });
+    if (currentRow === undefined || (putAt.current !== null && Math.abs(el.scrollTop - putAt.current) < 1)) return;
+    putAt.current = null;
+    const at = rowMiddle() - el.scrollTop;
+    const seen = at > 0 && at < el.clientHeight - margin;
+    setAway(!seen);
+    if (seen) place.current = at;
+  }
 
   useLayoutEffect(() => {
     const el = canvas.current!;
@@ -171,7 +234,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pointers.current.add(e.pointerId);
     if (pointers.current.size > 1) {
       if (painting.current) brush.cancel();
       painting.current = false;
@@ -191,21 +254,9 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
       el.scrollTop = held.current.y - e.clientY;
       return;
     }
-    const old = pointers.current.get(e.pointerId);
-    if (!brush || !old) return;
-    const now = { x: e.clientX, y: e.clientY };
-    pointers.current.set(e.pointerId, now);
-    if (pointers.current.size === 2) {
-      const other = [...pointers.current].find(([id]) => id !== e.pointerId)![1];
-      const el = scroller.current!;
-      el.scrollLeft -= (now.x - old.x) / 2;
-      el.scrollTop -= (now.y - old.y) / 2;
-      const spread = (p: typeof now) => Math.hypot(p.x - other.x, p.y - other.y);
-      if (spread(old) > 10) onZoom(zoom * (spread(now) / spread(old)));
-    } else if (painting.current) {
-      const at = locate(e);
-      if (at) brush.move(at);
-    }
+    if (!painting.current) return;
+    const at = locate(e);
+    if (at) brush?.move(at);
   }
 
   function up(e: PointerEvent) {
@@ -228,7 +279,7 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
         data-testid="chart-scroll"
         tabIndex={0}
         aria-label="織圖"
-        onScroll={(e) => setScroll({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}
+        onScroll={scrolled}
       >
         <div ref={space} className="chart-space" style={{ width: total.width, height: total.height }}>
           <canvas
@@ -243,6 +294,9 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
           />
         </div>
       </div>
+      {away && currentRow !== undefined && (
+        <div className="back-to-row"><button className="primary" onClick={toCurrentRow}>回到第 {currentRow} 行</button></div>
+      )}
       {tooSmall && <p className="hint" role="status">織圖太小，符號沒有畫出來。按「＋」放大就看得到。</p>}
     </>
   );
