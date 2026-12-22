@@ -1,0 +1,49 @@
+import { describe, expect, test } from 'vitest';
+import { setCells } from './chart';
+import { parseProject, serializeProject } from './projectFile';
+import { makeDesign, makeProject } from './testing';
+
+const full = () => makeProject({
+  design: setCells(makeDesign(), 's', [{ col: 1, row: 2 }], 1),
+  previousDesign: makeDesign({ mode: 'fixed' }),
+  progress: { s: 24 },
+});
+/** Parses a valid file after damaging it. */
+const damaged = (change: (p: any) => void) => {
+  const p = JSON.parse(serializeProject(full()));
+  change(p);
+  return parseProject(JSON.stringify(p));
+};
+
+test('a project survives a round trip', () => {
+  expect(parseProject(serializeProject(full()))).toEqual({ ok: true, project: full() });
+});
+
+describe('parseProject rejects', () => {
+  test('text that is not JSON', () => {
+    expect(parseProject('{')).toEqual({ ok: false, reason: 'not-json' });
+  });
+  test('a newer format', () => {
+    expect(damaged((p) => { p.formatVersion = 2; })).toEqual({ ok: false, reason: 'unsupported-version' });
+  });
+  test.each<[string, (p: any) => void]>([
+    ['a missing gauge', (p) => { delete p.design.gauge; }],
+    ['a zero size', (p) => { p.design.sizes[0].widthCm = 0; }],
+    ['a chart over the limit', (p) => { p.design.sizes[0].widthCm = 9999; }],
+    ['no sizes', (p) => { p.design.sizes = []; }],
+    ['a base size that does not exist', (p) => { p.design.motif.baseSizeId = 'nope'; }],
+    ['an edit with an unknown yarn', (p) => { p.design.edits.s.cells['0,0'] = 9; }],
+    ['an edit with a malformed position', (p) => { p.design.edits.s.cells['x'] = 0; }],
+    ['a background that does not exist', (p) => { p.design.backgroundIndex = 5; }],
+    ['a yarn colour out of range', (p) => { p.design.yarns[0].color = [0, 0, 300]; }],
+    ['a remote picture', (p) => { p.design.imageDataUrl = 'https://example.com/a.png'; }],
+    ['a broken previous version', (p) => { p.previousDesign.yarns = []; }],
+    ['a non-numeric progress', (p) => { p.progress.s = 'x'; }],
+    ['a missing name', (p) => { delete p.name; }],
+  ])('%s', (_, change) => {
+    expect(damaged(change)).toEqual({ ok: false, reason: 'invalid' });
+  });
+  test.each(['null', '[]', '3', '{"formatVersion":1}'])('JSON that is not a project: %s', (text) => {
+    expect(parseProject(text).ok).toBe(false);
+  });
+});
