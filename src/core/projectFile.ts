@@ -1,5 +1,5 @@
-import { validateSize } from './gauge';
 import type { Design, Project } from './types';
+import { validateDesign } from './validate';
 
 export type ParseResult =
   | { ok: true; project: Project }
@@ -31,7 +31,8 @@ function isDesign(value: unknown): value is Design {
     isPositive(value.imageAspect) &&
     sizes.every((s) =>
       isObject(s) && isString(s.id) && isString(s.name) &&
-      validateSize(s as never, gauge as never) === null && isPositive(s.widthCm) && isPositive(s.heightCm)) &&
+      isPositive(s.widthCm) && isPositive(s.heightCm)) &&
+    isPositive(gauge.stitchesPer10cm) && isPositive(gauge.rowsPer10cm) &&
     (value.mode === 'scale' || value.mode === 'fixed') &&
     sizes.some((s) => s.id === motif.baseSizeId) &&
     isPositive(motif.widthCm) && isNumber(motif.topCm) && isNumber(motif.offsetXCm) &&
@@ -48,7 +49,8 @@ function isDesign(value: unknown): value is Design {
     (value.construction === 'flat' || value.construction === 'round') &&
     Object.values(edits).every((layer) =>
       isObject(layer) && isCount(layer.motifCols) && isCount(layer.motifRows) && isObject(layer.cells) &&
-      Object.entries(layer.cells).every(([k, v]) => /^-?\d+,-?\d+$/.test(k) && isYarnIndex(v)))
+      Object.entries(layer.cells).every(([k, v]) => /^-?\d+,-?\d+$/.test(k) && isYarnIndex(v))) &&
+    validateDesign(value as unknown as Design) === null
   );
 }
 

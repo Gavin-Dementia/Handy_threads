@@ -1,0 +1,95 @@
+import { describe, expect, test } from 'vitest';
+import { setCells } from '../core/chart';
+import { makeDesign, makeProject } from '../core/testing';
+import type { Design } from '../core/types';
+import { editorReducer, initialState, type EditorState } from './editorState';
+
+const thick = { stitchesPer10cm: 14, rowsPer10cm: 20 };
+const edited = () => setCells(makeDesign(), 's', [{ col: 20, row: 30 }], 0);
+const start = (design: Design = makeDesign(), progress = {}) => initialState(makeProject({ design, progress }));
+const apply = (s: EditorState, design: Design) => editorReducer(s, { type: 'applyDesign', design });
+
+test('a safe change applies at once and can be undone and redone', () => {
+  const s0 = start();
+  const s1 = apply(s0, { ...s0.project.design, gauge: thick });
+  expect(s1.project.design.gauge).toEqual(thick);
+  const s2 = editorReducer(s1, { type: 'undo' });
+  expect(s2.project.design).toEqual(s0.project.design);
+  expect(editorReducer(s2, { type: 'redo' }).project.design.gauge).toEqual(thick);
+});
+test('a new change clears redo', () => {
+  const s0 = start();
+  let s = apply(s0, { ...s0.project.design, gauge: thick });
+  s = editorReducer(s, { type: 'undo' });
+  s = apply(s, { ...s0.project.design, maxFloatCm: 3 });
+  expect(s.future).toEqual([]);
+});
+test('undo and redo do nothing at the ends', () => {
+  const s = start();
+  expect(editorReducer(s, { type: 'undo' })).toBe(s);
+  expect(editorReducer(s, { type: 'redo' })).toBe(s);
+});
+test('history keeps the last 100 steps', () => {
+  let s = start();
+  for (let i = 1; i <= 120; i++) s = apply(s, { ...s.project.design, maxFloatCm: i });
+  expect(s.past).toHaveLength(100);
+});
+
+describe('changes that would lose manual edits', () => {
+  const pending = () => {
+    const s = start(edited());
+    return { s, p: apply(s, { ...s.project.design, gauge: thick }) };
+  };
+  test('wait for an answer', () => {
+    const { s, p } = pending();
+    expect(p.project).toBe(s.project);
+    expect(p.pending?.staleKeys).toEqual(['s']);
+  });
+  test('cancelling changes nothing', () => {
+    const { s, p } = pending();
+    expect(editorReducer(p, { type: 'cancelPending' })).toEqual(s);
+  });
+  test('confirming keeps the old version for restoring', () => {
+    const { s, p } = pending();
+    const done = editorReducer(p, { type: 'confirmPending' });
+    expect(done.pending).toBeNull();
+    expect(done.project.design).toMatchObject({ gauge: thick, edits: {} });
+    expect(done.project.previousDesign).toEqual(s.project.design);
+    const back = editorReducer(done, { type: 'restorePrevious' });
+    expect(back.project.design).toEqual(s.project.design);
+    expect(back.project.previousDesign).toEqual(done.project.design);
+  });
+  test('restoring without a previous version does nothing', () => {
+    const s = start();
+    expect(editorReducer(s, { type: 'restorePrevious' })).toBe(s);
+  });
+});
+
+describe('progress', () => {
+  test('is limited to the new number of rows, and comes back with undo', () => {
+    const s0 = start(makeDesign(), { s: 100, m: 7 });
+    const s1 = apply(s0, { ...s0.project.design, gauge: thick });
+    expect(s1.project.progress).toEqual({ s: 80, m: 7 });
+    expect(editorReducer(s1, { type: 'undo' }).project.progress).toEqual({ s: 100, m: 7 });
+  });
+  test('of a deleted size is removed, and comes back with undo', () => {
+    const s0 = start(makeDesign(), { m: 7 });
+    const s1 = apply(s0, { ...s0.project.design, sizes: s0.project.design.sizes.filter((z) => z.id !== 'm') });
+    expect(s1.project.progress).toEqual({});
+    expect(editorReducer(s1, { type: 'undo' }).project.progress).toEqual({ m: 7 });
+  });
+  test('made after an unrelated change survives undoing that change', () => {
+    let s = start(makeDesign(), { s: 10 });
+    s = apply(s, { ...s.project.design, maxFloatCm: 4 });
+    s = editorReducer(s, { type: 'setProgress', sizeId: 's', completed: 20 });
+    expect(editorReducer(s, { type: 'undo' }).project.progress).toEqual({ s: 20 });
+  });
+  test('cannot pass the last row', () => {
+    const s = editorReducer(start(), { type: 'setProgress', sizeId: 's', completed: 999 });
+    expect(s.project.progress).toEqual({ s: 112 });
+  });
+});
+
+test('rename changes only the name', () => {
+  expect(editorReducer(start(), { type: 'rename', name: '圍巾' }).project.name).toBe('圍巾');
+});

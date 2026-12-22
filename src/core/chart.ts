@@ -76,10 +76,13 @@ export function floodCells(grid: Grid, col: number, row: number): CellPosition[]
 
 /** Edit layers that `after` can no longer line up with, including the layer of the inactive mode. */
 export function staleEditKeys(before: Design, after: Design): string[] {
+  const known = new Set(before.yarns.map((y) => y.id));
+  const newPicture = before.imageDataUrl !== after.imageDataUrl;
+  const newPalette = !after.yarns.some((y) => known.has(y.id));
   return Object.entries(after.edits)
     .filter(([key, layer]) => {
       if (Object.keys(layer.cells).length === 0) return false;
-      if (before.imageDataUrl !== after.imageDataUrl) return true;
+      if (newPicture || newPalette) return true;
       const shared = key === 'shared';
       const sizeId = shared ? after.sizes[0].id : key;
       if (!after.sizes.some((s) => s.id === sizeId)) return false;

@@ -30,6 +30,7 @@ describe('parseProject rejects', () => {
     ['a missing gauge', (p) => { delete p.design.gauge; }],
     ['a zero size', (p) => { p.design.sizes[0].widthCm = 0; }],
     ['a chart over the limit', (p) => { p.design.sizes[0].widthCm = 9999; }],
+    ['a picture over the limit', (p) => { p.design.motif.widthCm = 9999; }],
     ['no sizes', (p) => { p.design.sizes = []; }],
     ['a base size that does not exist', (p) => { p.design.motif.baseSizeId = 'nope'; }],
     ['an edit with an unknown yarn', (p) => { p.design.edits.s.cells['0,0'] = 9; }],

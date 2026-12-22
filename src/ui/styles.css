@@ -58,3 +58,14 @@ input[aria-invalid=true] { border-color: var(--alert); }
 .handle::after { content: ""; position: absolute; inset: 10px; background: #fff; border: 2px solid #000; border-radius: 50%; }
 .nw { left: -18px; top: -18px; cursor: nwse-resize; } .ne { right: -18px; top: -18px; cursor: nesw-resize; }
 .sw { left: -18px; bottom: -18px; cursor: nesw-resize; } .se { right: -18px; bottom: -18px; cursor: nwse-resize; }
+
+fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; padding: 10px 0 0; }
+.size-actions { display: flex; justify-content: space-between; align-items: center; }
+.yarn-head { display: grid; grid-template-columns: 44px 1fr 72px; gap: 8px; align-items: end; }
+.yarn-head > input { margin-bottom: 8px; }
+.segmented { display: flex; margin-bottom: 8px; }
+.segmented button { flex: 1; border-radius: 0; }
+.segmented button:first-child { border-radius: 6px 0 0 6px; }
+.segmented button:last-child { border-radius: 0 6px 6px 0; }
+.auto-colors { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+.auto-colors button { margin-bottom: 8px; }

@@ -3,7 +3,7 @@ import type { Project, RgbaImage, Yarn } from '../core/types';
 import { newId } from '../platform/id';
 
 const MAX_SIDE = 2000;
-const SYMBOLS = ['', '●', '✕', '▲', '■', '○', '◆', '＋', '△', '□', '◇', '★'];
+export const SYMBOLS = ['', '●', '✕', '▲', '■', '○', '◆', '＋', '△', '□', '◇', '★'];
 
 export interface Crop {
   x: number;

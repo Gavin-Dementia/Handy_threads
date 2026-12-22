@@ -115,3 +115,9 @@ describe('removeYarn', () => {
     expect(() => removeYarn(makeDesign({ yarns: [makeYarn('a', [0, 0, 0])] }), 0)).toThrow();
   });
 });
+
+test('replacing the whole palette makes edits stale, editing it does not', () => {
+  const d = setCells(makeDesign(), 's', [{ col: 20, row: 30 }], 0);
+  expect(staleEditKeys(d, { ...d, yarns: [makeYarn('new', [0, 0, 0])], backgroundIndex: 0 })).toEqual(['s']);
+  expect(staleEditKeys(d, { ...d, yarns: [...d.yarns, makeYarn('extra', [0, 0, 0])] })).toEqual([]);
+});
