@@ -1,0 +1,30 @@
+export interface Gauge { stitchesPer10cm: number; rowsPer10cm: number }
+export interface Size { id: string; name: string; widthCm: number; heightCm: number }
+/** cells 以列為主，row 0 在最上方；值是 yarns 的索引 */
+export interface Grid { cols: number; rows: number; cells: Uint8Array }
+export interface RgbaImage { width: number; height: number; data: Uint8ClampedArray }
+export type Rgb = [number, number, number];            // sRGB 0–255
+export interface Yarn {
+  id: string; name: string;
+  color: Rgb;        // 顯示的線色
+  matchColor: Rgb;   // 圖片對色時用；改 color 不會打亂格子
+  symbol: string; ballLengthM: number | null; ballsOwned: number | null;
+}
+export type MotifMode = 'scale' | 'fixed';             // A | B
+export interface Motif { baseSizeId: string; widthCm: number; topCm: number; offsetXCm: number }
+/** key 是 "col,row"，以圖案左上角為原點，可為負 */
+export interface EditLayer { motifCols: number; motifRows: number; cells: Record<string, number> }
+export interface Design {
+  imageDataUrl: string; imageAspect: number;           // 裁切後的高 ÷ 寬
+  gauge: Gauge; sizes: Size[]; mode: MotifMode; motif: Motif;
+  yarns: Yarn[]; backgroundIndex: number; removeIsolated: boolean;
+  technique: 'stranded' | 'intarsia'; maxFloatCm: number;
+  stitchLengthCm: number | null;                       // null 表示粗估
+  construction: 'flat' | 'round';
+  edits: Record<string, EditLayer>;                    // key：A 用 size.id，B 用 "shared"
+}
+export interface Project {
+  formatVersion: 1; id: string; name: string; updatedAt: string;
+  design: Design; previousDesign: Design | null;
+  progress: Record<string, number>;                    // size.id → 已完成行數
+}
