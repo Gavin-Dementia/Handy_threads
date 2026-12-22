@@ -1,5 +1,5 @@
 import { setCells, type CellPosition, type Chart } from './chart';
-import { NO_STITCH } from './grid';
+import { NO_STITCH, TRANSPARENT } from './grid';
 import { applyInk } from './layers';
 import { stitchById } from './stitches';
 import type { Design } from './types';
@@ -37,9 +37,9 @@ const same = (mark: Mark) => mark;
 
 const CONTENTS: Record<Layer, Content> = {
   color: {
-    read: (chart) => cellsWhere(chart, (cell) => cell !== NO_STITCH, (cell) => cell),
+    read: (chart) => cellsWhere(chart, (cell) => cell !== NO_STITCH && cell !== TRANSPARENT, (cell) => cell),
     write: (design, sizeId, cells, mark) => setCells(design, sizeId, cells, mark as number),
-    remove: (design, sizeId, cells) => setCells(design, sizeId, cells, design.backgroundIndex),
+    remove: (design, sizeId, cells) => setCells(design, sizeId, cells, design.sizes.some((s) => s.id === sizeId) ? design.backgroundIndex : TRANSPARENT),
     width: () => 1,
     mirror: same,
     flipsVertically: true,

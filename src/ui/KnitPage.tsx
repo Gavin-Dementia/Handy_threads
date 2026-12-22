@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { rowInstruction, rowShaping } from '../core/rows';
 import { symbolFor } from '../core/symbolSets';
 import { stitchById } from '../core/stitches';
-import type { Project, RgbaImage } from '../core/types';
+import type { Project } from '../core/types';
 import { ChartCanvas } from './ChartCanvas';
 import type { EditorAction } from './editorState';
 import { toHex } from './fields';
@@ -14,14 +14,13 @@ import { useChart } from './useChart';
 interface Props {
   project: Project;
   dispatch(action: EditorAction): void;
-  image: RgbaImage;
   sizeId: string;
   onSize(id: string): void;
 }
 
-export function KnitPage({ project, dispatch, image, sizeId, onSize }: Props) {
+export function KnitPage({ project, dispatch, sizeId, onSize }: Props) {
   const { design } = project;
-  const { grid, stitches, highlight } = useChart(design, image, sizeId);
+  const { grid, stitches, highlight } = useChart(design, sizeId);
   const [zoom, setZoom] = useState(1);
   const [symbols, setSymbols] = useState(false);
   const [pale, setPale] = useState(false);

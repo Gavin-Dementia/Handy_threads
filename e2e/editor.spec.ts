@@ -37,22 +37,21 @@ test('a circle stays round at the real proportions', async ({ page }) => {
   expect(width / fabric).toBeCloseTo(36 / 80, 1);
 });
 
-test('A scales the picture with the size and B keeps it', async ({ page }) => {
-  await createProject(page);
-  await expect(page.getByText('織片 80 針 × 112 行')).toBeVisible();
-  await goTo(page, '上色');
-  const small = await motifStitches(page);
-  await goTo(page, '圖片');
-  await page.getByRole('button', { name: '尺寸 L', exact: true }).click();
-  await expect(page.getByText('圖案 72 針 × 101 行')).toBeVisible();
-  await goTo(page, '上色');
-  expect(await motifStitches(page)).not.toBe(small);
-  await goTo(page, '圖片');
-  await page.getByLabel(/B 大小不變/).check();
-  await expect(page.getByText('織片 120 針 × 168 行')).toBeVisible();
-  await expect(page.getByText('圖案 48 針 × 67 行')).toBeVisible();
-  await goTo(page, '上色');
-  expect(await motifStitches(page)).toBe(small);
+test('a picture follows the size, or is the same on all of them', async ({ page }) => {
+  const stitches: string[][] = [];
+  for (const way of [/^A /, /^B /]) {
+    await createProject(page, undefined, '測試作品', way);
+    await expect(page.getByText('織片 80 針 × 112 行')).toBeVisible();
+    await goTo(page, '上色');
+    const small = await motifStitches(page);
+    await page.getByRole('button', { name: '尺寸 L', exact: true }).click();
+    await expect(page.getByText('織片 120 針 × 168 行')).toBeVisible();
+    stitches.push([small, await motifStitches(page)]);
+  }
+  const [[smallA, largeA], [smallB, largeB]] = stitches;
+  expect(largeA).not.toBe(smallA);
+  expect(smallB).toBe(smallA);
+  expect(largeB).toBe(smallB);
 });
 
 test('paints, fills, picks and undoes', async ({ page }) => {
@@ -89,31 +88,38 @@ test('paints, fills, picks and undoes', async ({ page }) => {
   await expect.poll(() => canvasPixel(page, 10, 205)).not.toEqual(before);
 });
 
-test('asks before a new gauge discards manual stitches', async ({ page }) => {
+test('a new gauge keeps the drawing, and asks when it would cut something off', async ({ page }) => {
   await createProject(page);
   await goTo(page, '上色');
   const box = (await page.getByTestId('chart').boundingBox())!;
   await page.getByRole('button', { name: '畫筆' }).click();
   await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   await page.mouse.click(box.x + 40, box.y + 40);
-  const edited = await motifStitches(page);
+  // The metres change with the gauge, the stitches must not.
+  const count = async () => (await motifStitches(page)).split(' ')[0];
+  const edited = await count();
 
   await openProject(page);
   const gauge = page.getByLabel('10 cm 針數');
-  await gauge.fill('14');
+  await gauge.fill('24');
   await gauge.press('Enter');
-  await expect(page.getByText(/手動修過的格子/)).toBeVisible();
-  await page.getByRole('button', { name: '取消' }).click();
-  await expect(gauge).toHaveValue('20');
-  expect(await motifStitches(page)).toBe(edited);
+  await expect(page.getByText('織片 96 針 × 112 行')).toBeVisible();
+  expect(await count()).toBe(edited);
 
   await gauge.fill('14');
   await gauge.press('Enter');
-  await page.getByRole('button', { name: '重新轉換' }).click();
+  const question = page.getByRole('alertdialog', { name: '會切掉畫過的部分' });
+  await question.getByRole('button', { name: '取消' }).click();
+  await expect(gauge).toHaveValue('24');
+  expect(await count()).toBe(edited);
+
+  await gauge.fill('14');
+  await gauge.press('Enter');
+  await question.getByRole('button', { name: '切掉' }).click();
   await expect(page.getByText('織片 56 針 × 112 行')).toBeVisible();
   await page.getByRole('button', { name: '還原上一版' }).click();
-  await expect(page.getByText('織片 80 針 × 112 行')).toBeVisible();
-  expect(await motifStitches(page)).toBe(edited);
+  await expect(page.getByText('織片 96 針 × 112 行')).toBeVisible();
+  expect(await count()).toBe(edited);
 });
 
 test('long floats are listed, and drawn only on request', async ({ page }) => {
@@ -140,10 +146,12 @@ test('long floats are listed, and drawn only on request', async ({ page }) => {
 
 test('changes are kept after reloading', async ({ page }) => {
   await createProject(page);
-  await page.getByLabel(/B 大小不變/).check();
+  await goTo(page, '上色');
+  await page.getByRole('button', { name: '嵌花' }).click();
   await expect(page.getByText('已儲存')).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel(/B 大小不變/)).toBeChecked();
+  await goTo(page, '上色');
+  await expect(page.getByRole('button', { name: '嵌花' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('zooming in keeps painting on the stitch under the pointer', async ({ page }) => {
@@ -209,11 +217,13 @@ test('a second tab cannot overwrite newer work', async ({ page, context }) => {
   const second = await context.newPage();
   await second.goto(page.url());
   await expect(second.getByTestId('chart')).toBeVisible();
-  await page.getByLabel(/B 大小不變/).check();
+  await goTo(page, '上色');
+  await page.getByRole('button', { name: '嵌花' }).click();
   await expect(page.getByText('已儲存')).toBeVisible();
   await second.getByRole('button', { name: '照著織' }).click();
   await second.getByRole('button', { name: '+1 行' }).click();
   await expect(second.getByText(/在別的分頁/)).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel(/B 大小不變/)).toBeChecked();
+  await goTo(page, '上色');
+  await expect(page.getByRole('button', { name: '嵌花' })).toHaveAttribute('aria-pressed', 'true');
 });

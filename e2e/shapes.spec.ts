@@ -97,17 +97,6 @@ test('places a cable from the symbol list, and it survives a reload', async ({ p
   await expect(page.getByText('用到的針法：2/2 右上交叉針')).toBeVisible();
 });
 
-test('notes that edits of the other mode are kept', async ({ page }) => {
-  await createProject(page);
-  await goTo(page, '上色');
-  await ink(page, '用 線 B 作畫');
-  await tool(page, '畫筆');
-  await drag(page, 10, 10, 40, 10);
-  await goTo(page, '圖片');
-  await page.getByLabel(/B 大小不變/).check();
-  await expect(page.getByText('A 模式的手動修改還留著，到「圖片」切回 A 就會出現。')).toBeVisible();
-});
-
 test('deleting a yarn keeps the chosen brush colour', async ({ page }) => {
   await createProject(page);
   await goTo(page, '上色');
@@ -118,7 +107,7 @@ test('deleting a yarn keeps the chosen brush colour', async ({ page }) => {
 
 test('a change made while a new picture is processed is kept', async ({ page }) => {
   await createProject(page);
-  await page.getByRole('button', { name: '更換圖片' }).click();
+  await page.getByRole('button', { name: '匯入圖片' }).click();
   const png = Buffer.from(await page.getByTestId('chart').evaluate((el) => (el as HTMLCanvasElement).toDataURL().split(',')[1]), 'base64');
   await page.getByLabel('選擇圖片').setInputFiles({ name: 'b.png', mimeType: 'image/png', buffer: png });
   await expect(page.getByLabel('裁切寬度')).toBeVisible();
@@ -134,6 +123,7 @@ test('a change made while a new picture is processed is kept', async ({ page }) 
   await page.getByRole('button', { name: '圈織' }).click();
   await expect(page.getByRole('button', { name: '使用這張圖' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '圈織' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('listitem', { name: '圖塊 b' })).toBeVisible();
 });
 
 test('the knitting view does not flicker at any window height', async ({ page }) => {

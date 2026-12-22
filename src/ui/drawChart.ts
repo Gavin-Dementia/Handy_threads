@@ -1,6 +1,6 @@
 import type { CellPosition, PlacedStitch } from '../core/chart';
 import { areSimilar, lineColor, mix, strongestInk } from '../core/contrast';
-import { NO_STITCH } from '../core/grid';
+import { NO_STITCH, TRANSPARENT } from '../core/grid';
 import { symbolFor } from '../core/symbolSets';
 import { stitchById } from '../core/stitches';
 import type { Design, Gauge, Grid, Rgb } from '../core/types';
@@ -64,6 +64,8 @@ export function cellAt(x: number, y: number, grid: Grid, cell: CellSize): { col:
 /** Marks places without a stitch. */
 const MISSING: Rgb = [154, 160, 166];
 const WHITE: Rgb = [255, 255, 255];
+/** The two shades of see-through cells. */
+const CLEAR: [Rgb, Rgb] = [[238, 238, 238], [205, 205, 205]];
 export const PALE = 0.55;
 /** Contrast of the lines around every stitch and every tenth stitch. */
 const THIN_LINE = 1.7;
@@ -110,6 +112,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
   const shadeOf = (key: number): Rgb => {
     if (key === GLOW) return style!.glow;
     if (key === NO_STITCH) return style ? WHITE : MISSING;
+    if (key === TRANSPARENT) return CLEAR[0];
     const { color } = design.yarns[key];
     return style ? (style.paper ?? mix(color, WHITE, PALE)) : color;
   };
@@ -132,9 +135,19 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
       const key = keyAt(i);
       let end = c + 1;
       while (end < c1 && keyAt(r * cols + end) === key) end++;
-      if (key !== NO_STITCH || lined) {
+      if (key < TRANSPARENT || key === GLOW || lined) {
         ctx.fillStyle = lookAt(i).fill;
         ctx.fillRect(X(c), Y(r), X(end) - X(c), Y(r + 1) - Y(r));
+      }
+      if (key === TRANSPARENT && lined) {
+        // The upper right and lower left quarter of every cell.
+        ctx.fillStyle = css(CLEAR[1]);
+        const middle = snap((r + 0.5) * h - vp.y);
+        for (let i = c; i < end; i++) {
+          const centre = snap((i + 0.5) * w - vp.x);
+          ctx.fillRect(centre, Y(r), X(i + 1) - centre, middle - Y(r));
+          ctx.fillRect(X(i), middle, centre - X(i), Y(r + 1) - middle);
+        }
       }
       c = end;
     }
@@ -155,7 +168,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     for (let r = r0; r < r1; r++) {
       for (let c = c0; c < c1; c++) {
         const yarn = cells[r * cols + c];
-        if (yarn === NO_STITCH || covered.has(r * cols + c) || !design.yarns[yarn].symbol) continue;
+        if (yarn >= TRANSPARENT || covered.has(r * cols + c) || !design.yarns[yarn].symbol) continue;
         ctx.fillStyle = lookAt(r * cols + c).ink;
         ctx.fillText(design.yarns[yarn].symbol, (c + 0.5) * w - vp.x, (r + 0.5) * h - vp.y);
       }
@@ -233,7 +246,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
       const [a, b] = [cells[i], cells[j]];
       if (a === b) return isPicked(i) !== isPicked(j);
       if (design.outline === 'picked') return !!highlight && (highlight[i] === 1 || highlight[j] === 1);
-      return a !== NO_STITCH && b !== NO_STITCH && similar[a][b];
+      return a < TRANSPARENT && b < TRANSPARENT && similar[a][b];
     };
     const byInk = new Map<string, [number, number, number, number][]>();
     const add = (i: number, j: number, ...piece: [number, number, number, number]) => {

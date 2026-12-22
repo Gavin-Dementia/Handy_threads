@@ -1,11 +1,13 @@
-import { setCells, type CellPosition } from './chart';
-import { gridSize } from './gauge';
+import { setCells, surfaceSize, type CellPosition } from './chart';
+import { TRANSPARENT } from './grid';
 import { stitchById, WIDEST_STITCH } from './stitches';
 import type { Design, SizeLayer } from './types';
 
 /** What a drawing tool puts on the cells it covers. */
 export type Ink =
   | { kind: 'yarn'; index: number }
+  /** Takes painted colours away; makes holes in a block. */
+  | { kind: 'erase' }
   | { kind: 'none' }
   | { kind: 'restore' }
   | { kind: 'stitch'; id: string }
@@ -16,12 +18,6 @@ export interface InkOptions {
   mirror?: boolean;
   /** Places wide stitches only where the area covers them completely. */
   whole?: boolean;
-}
-
-function fabric(design: Design, sizeId: string) {
-  const size = design.sizes.find((s) => s.id === sizeId);
-  if (!size) throw new Error(`Unknown size: ${sizeId}`);
-  return gridSize(size, design.gauge);
 }
 
 /** Copies a layer's rows only when they are written to, so undo steps share the rest. */
@@ -46,12 +42,13 @@ function editLayer<T>(layer: SizeLayer<T> | undefined, cols: number, rows: numbe
 export function applyInk(
   design: Design, sizeId: string, cells: CellPosition[], ink: Ink, { mirror = false, whole = false }: InkOptions = {},
 ): Design {
-  const { cols, rows } = fabric(design, sizeId);
+  const { cols, rows } = surfaceSize(design, sizeId);
   const inside = cells.filter((c) => c.col >= 0 && c.col < cols && c.row >= 0 && c.row < rows);
   if (ink.kind === 'stitch') return placeStitches(design, sizeId, inside, ink.id, mirror, whole);
 
   const all = mirror ? [...inside, ...inside.map((c) => ({ col: cols - 1 - c.col, row: c.row }))] : inside;
   if (ink.kind === 'yarn') return setCells(design, sizeId, all, ink.index);
+  if (ink.kind === 'erase') return setCells(design, sizeId, all, TRANSPARENT);
 
   if (ink.kind === 'clearStitch') {
     const layer = editLayer(design.stitches[sizeId], cols, rows);
@@ -77,7 +74,7 @@ function removeOverlaps(row: Record<string, string>, col: number, width: number)
 function placeStitches(
   design: Design, sizeId: string, cells: CellPosition[], id: string, mirror: boolean, whole: boolean,
 ): Design {
-  const { cols, rows } = fabric(design, sizeId);
+  const { cols, rows } = surfaceSize(design, sizeId);
   const stitch = stitchById(id);
   if (!stitch) throw new Error(`Unknown stitch: ${id}`);
   const { width } = stitch;
@@ -108,7 +105,7 @@ function placeStitches(
   return { ...design, stitches: { ...design.stitches, [sizeId]: layer.finish() } };
 }
 
-/** Stretches a fabric shape to another stitch count, so necklines survive a new gauge or size. */
+/** Stretches a fabric shape to the stitch count of another size. */
 function resample(layer: SizeLayer<1>, cols: number, rows: number): SizeLayer<1> {
   const marks: SizeLayer<1>['marks'] = {};
   for (let row = 0; row < rows; row++) {
@@ -123,30 +120,12 @@ function resample(layer: SizeLayer<1>, cols: number, rows: number): SizeLayer<1>
   return { cols, rows, marks };
 }
 
-function fitLayers(design: Design, layers: Record<string, SizeLayer<1>>) {
-  let fitted = layers;
-  for (const { id } of design.sizes) {
-    const layer = layers[id];
-    if (!layer) continue;
-    const { cols, rows } = fabric(design, id);
-    if (layer.cols !== cols || layer.rows !== rows) fitted = { ...fitted, [id]: resample(layer, cols, rows) };
-  }
-  return fitted;
-}
-
-/** Brings fabric shapes and highlights in line with the current stitch counts. */
-export function fitShapes(design: Design): Design {
-  const shapes = fitLayers(design, design.shapes);
-  const highlights = fitLayers(design, design.highlights);
-  return shapes === design.shapes && highlights === design.highlights ? design : { ...design, shapes, highlights };
-}
-
 const without = <T>(layers: Record<string, T>, sizeId: string) =>
   Object.fromEntries(Object.entries(layers).filter(([id]) => id !== sizeId));
 
 /** Outlines a part of the chart; when all of it is lit already, stops outlining it. */
 export function toggleHighlight(design: Design, sizeId: string, cells: CellPosition[]): Design {
-  const { cols, rows } = fabric(design, sizeId);
+  const { cols, rows } = surfaceSize(design, sizeId);
   const old = design.highlights[sizeId];
   const lit = old && old.cols === cols && old.rows === rows && cells.every(({ col, row }) => old.marks[row]?.[col]);
   const layer = editLayer<1>(old, cols, rows);
@@ -164,7 +143,7 @@ export function copyShapeToAll(design: Design, fromId: string): Design {
   const from = design.shapes[fromId];
   if (!from) return design;
   const shapes = Object.fromEntries(design.sizes.map(({ id }) => {
-    const { cols, rows } = fabric(design, id);
+    const { cols, rows } = surfaceSize(design, id);
     return [id, id === fromId ? from : resample(from, cols, rows)];
   }));
   return { ...design, shapes };

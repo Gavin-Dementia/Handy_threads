@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import { resizeBlank } from '../core/blank';
 import { setCells } from '../core/chart';
 import { gridSize } from '../core/gauge';
-import { applyInk } from '../core/layers';
+import { resizeBlank } from '../core/resize';
 import { makeBlankDesign, makeDesign, makeProject } from '../core/testing';
 import type { Design } from '../core/types';
-import { editorReducer, initialState, type EditorState } from './editorState';
+import { editorReducer, initialState, type EditorState, type Question } from './editorState';
 
 const thick = { stitchesPer10cm: 14, rowsPer10cm: 20 };
-const edited = () => setCells(makeDesign(), 's', [{ col: 20, row: 30 }], 0);
+/** Painted near the upper left corner, where a thicker gauge cuts. */
+const edited = () => setCells(makeDesign(), 's', [{ col: 2, row: 3 }], 1);
 const start = (design: Design = makeDesign(), progress = {}) => initialState(makeProject({ design, progress }));
 const apply = (s: EditorState, design: Design) => editorReducer(s, { type: 'applyDesign', design });
 
@@ -38,7 +38,7 @@ test('history keeps the last 100 steps', () => {
   expect(s.past).toHaveLength(100);
 });
 
-describe('changes that would lose manual edits', () => {
+describe('changes that would cut off what was painted', () => {
   const pending = () => {
     const s = start(edited());
     return { s, p: apply(s, { ...s.project.design, gauge: thick }) };
@@ -46,8 +46,7 @@ describe('changes that would lose manual edits', () => {
   test('wait for an answer', () => {
     const { s, p } = pending();
     expect(p.project).toBe(s.project);
-    expect(p.pending?.staleKeys).toEqual(['s']);
-    expect(p.pending?.reason).toBe('convert');
+    expect(p.pending?.reason).toBe('cut');
   });
   test('cancelling changes nothing', () => {
     const { s, p } = pending();
@@ -57,7 +56,7 @@ describe('changes that would lose manual edits', () => {
     const { s, p } = pending();
     const done = editorReducer(p, { type: 'confirmPending' });
     expect(done.pending).toBeNull();
-    expect(done.project.design).toMatchObject({ gauge: thick, edits: {} });
+    expect(done.project.design).toMatchObject({ gauge: thick, paint: { s: { marks: {} } } });
     expect(done.project.previousDesign).toEqual(s.project.design);
     const back = editorReducer(done, { type: 'restorePrevious' });
     expect(back.project.design).toEqual(s.project.design);
@@ -105,21 +104,36 @@ test('restoring the previous version brings its row counter back', () => {
   expect(done.project.progress).toEqual({ s: 80 });
   expect(editorReducer(done, { type: 'restorePrevious' }).project.progress).toEqual({ s: 100 });
 });
-test('a design that could not be reopened from a file is refused', () => {
-  const motif = { baseSizeId: 's', widthCm: 200, topCm: 0, offsetXCm: 0 };
-  const s = start(makeDesign({ mode: 'fixed', motif }));
-  const refused = apply(s, { ...s.project.design, mode: 'scale' });
+test('a chart that would get too large is refused', () => {
+  const s = start();
+  const refused = apply(s, { ...s.project.design, gauge: { stitchesPer10cm: 200, rowsPer10cm: 28 } });
   expect(refused.project).toBe(s.project);
   expect(refused.refused).toBe(true);
   expect(apply(refused, { ...s.project.design, maxFloatCm: 3 }).refused).toBe(false);
 });
-
-test('a neckline is stretched to the new stitch count without a question', () => {
-  const d = applyInk(makeDesign(), 's', Array.from({ length: 80 }, (_, col) => ({ col, row: 0 })), { kind: 'none' });
-  const s = start(d);
-  const next = apply(s, { ...d, gauge: { stitchesPer10cm: 10, rowsPer10cm: 28 } });
+test('another gauge keeps what was painted near the bottom right, without a question', () => {
+  const s = start(setCells(makeDesign(), 's', [{ col: 70, row: 100 }], 1));
+  const next = apply(s, { ...s.project.design, gauge: thick });
   expect(next.pending).toBeNull();
-  expect(Object.keys(next.project.design.shapes.s.marks['0'])).toHaveLength(40);
+  expect(next.project.design.paint.s).toEqual({ cols: 56, rows: 80, marks: { 68: { 46: 1 } } });
+});
+
+describe('questions asked by the caller', () => {
+  const ask = (reason: Question) => {
+    const s = start();
+    const design = { ...s.project.design, blocks: [], placements: {} };
+    return { s, design, asked: editorReducer(s, { type: 'applyDesign', design, ask: reason }) };
+  };
+  test.each(['reconvert', 'layout', 'deleteBlock'] as const)('%s waits, can be cancelled and undone', (reason) => {
+    const { s, design, asked } = ask(reason);
+    expect(asked.project).toBe(s.project);
+    expect(asked.pending?.reason).toBe(reason);
+    expect(editorReducer(asked, { type: 'cancelPending' })).toEqual(s);
+    const done = editorReducer(asked, { type: 'confirmPending' });
+    expect(done.project.design).toEqual(design);
+    expect(done.project.previousDesign).toEqual(reason === 'reconvert' ? s.project.design : null);
+    expect(editorReducer(done, { type: 'undo' }).project.design).toEqual(s.project.design);
+  });
 });
 
 describe('resizing a blank chart', () => {

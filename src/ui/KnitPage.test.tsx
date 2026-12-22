@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useReducer, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { applyInk } from '../core/layers';
-import { makeDesign, makeProject } from '../core/testing';
+import { makeDesign, makePlacement, makeProject, makeVersion } from '../core/testing';
 import type { Design } from '../core/types';
 import { editorReducer, initialState } from './editorState';
 import { KnitPage } from './KnitPage';
@@ -14,14 +14,15 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const white = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) };
 // Motif: 10 cm = 20 stitches wide, centred on 80, and reaching the bottom edge
-const design = makeDesign({ motif: { baseSizeId: 's', widthCm: 10, topCm: 30, offsetXCm: 0 } });
+const design = makeDesign({
+  blocks: [{ id: 'b', name: 'b', pictureId: null, versions: [makeVersion('v', 20, 28)] }], placements: { s: [makePlacement('p', 'v', 30, 0)] },
+});
 
 function Harness({ progress = {}, use = design }: { progress?: Record<string, number>; use?: Design }) {
   const [state, dispatch] = useReducer(editorReducer, makeProject({ design: use, progress }), initialState);
   const [sizeId, setSizeId] = useState('s');
-  return <KnitPage project={state.project} dispatch={dispatch} image={white} sizeId={sizeId} onSize={setSizeId} />;
+  return <KnitPage project={state.project} dispatch={dispatch} sizeId={sizeId} onSize={setSizeId} />;
 }
 const next = () => userEvent.click(screen.getByRole('button', { name: '+1 行' }));
 const undo = () => userEvent.click(screen.getByRole('button', { name: '復原' }));

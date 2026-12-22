@@ -1,14 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Direction, type Layer } from './area';
 import { buildChart, type CellPosition } from './chart';
-import { NO_STITCH } from './grid';
+import { NO_STITCH, TRANSPARENT } from './grid';
 import { applyInk } from './layers';
-import { makeBlankDesign } from './testing';
+import { makeBlankDesign, makeDesign } from './testing';
 import type { Design } from './types';
 
-const white = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) };
 const c = (col: number, row: number) => ({ col, row });
-const chart = (d: Design) => buildChart(d, white, 's');
+const chart = (d: Design) => buildChart(d, 's');
 const cell = (d: Design, col: number, row: number) => chart(d).grid.cells[row * 40 + col];
 const put = (d: Design, id: string, ...cells: CellPosition[]) => applyInk(d, 's', cells, { kind: 'stitch', id });
 const paint = (d: Design, ...cells: CellPosition[]) => applyInk(d, 's', cells, { kind: 'yarn', index: 1 });
@@ -88,5 +87,19 @@ describe('shapes', () => {
   test('flip', () => {
     const d = flip('shape', cut(blank, c(0, 0)), c(0, 0), c(2, 1), 'horizontal');
     expect([cell(d, 0, 0), cell(d, 2, 0)]).toEqual([0, NO_STITCH]);
+  });
+});
+
+describe('inside a block', () => {
+  const row = (d: Design) => [...buildChart(d, 'v-s').grid.cells.subarray(0, 5)];
+  const holed = () => applyInk(makeDesign(), 'v-s', [c(1, 0)], { kind: 'erase' });
+  test('moving leaves a hole, and holes are not carried along', () => {
+    const clip = copyArea('color', buildChart(holed(), 'v-s'), c(0, 0), c(1, 0));
+    expect(clip.items).toHaveLength(1);
+    expect(row(eraseClip(holed(), 'v-s', clip, c(0, 0)))).toEqual([TRANSPARENT, TRANSPARENT, 1, 1, 1]);
+  });
+  test('flipping moves the hole', () => {
+    const d = flipArea('color', holed(), 'v-s', buildChart(holed(), 'v-s'), c(0, 0), c(3, 0), 'horizontal')!;
+    expect(row(d)).toEqual([1, 1, TRANSPARENT, 1, 1]);
   });
 });

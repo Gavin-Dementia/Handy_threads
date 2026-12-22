@@ -1,22 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { chartBox, createProject, goTo, openDisplay, openProject, showAs, useTool } from './helpers';
+import { at, createBlank, createProject, goTo, openDisplay, openProject, readRow, showAs, useTool } from './helpers';
 
 const tools = (page: Page) => page.getByRole('group', { name: '工具' }).getByRole('button').allTextContents();
 const actions = (page: Page) => page.getByRole('group', { name: '選取的範圍' });
-async function createBlank(page: Page) {
-  await page.goto('/#new');
-  await page.getByRole('button', { name: '空白織圖' }).click();
-  await page.getByLabel('針數', { exact: true }).fill('20');
-  await page.getByLabel('行數', { exact: true }).fill('20');
-  await page.getByRole('button', { name: '開始畫' }).click();
-  await expect(page.getByTestId('chart')).toBeVisible();
-}
-/** Pixel at the middle of a stitch of the 20 x 20 chart. */
-async function at(page: Page, col: number, row: number) {
-  const box = await chartBox(page);
-  const [w, h] = [(box.width - 28) / 20, (box.height - 28) / 20];
-  return [box.x + (col + 0.5) * w, box.y + (row + 0.5) * h] as const;
-}
 const click = async (page: Page, col: number, row: number) => page.mouse.click(...await at(page, col, row));
 async function drag(page: Page, from: [number, number], to: [number, number]) {
   await page.mouse.move(...await at(page, ...from));
@@ -25,17 +11,9 @@ async function drag(page: Page, from: [number, number], to: [number, number]) {
   await page.mouse.up();
 }
 const cable = (page: Page) => page.getByRole('button', { name: /^2\/2 右上交叉針（2\/2 LC）/ }).click();
-/** What the knitting view says about a row is what the project really contains. */
-const readRow = async (page: Page, row: number) => {
-  await goTo(page, '照著織');
-  await page.getByLabel('跳到第幾行').fill(String(row));
-  await page.getByLabel('跳到第幾行').press('Enter');
-  return (await page.getByTestId('runs').textContent())!.replace(/\s/g, '');
-};
-
 test('every mode offers only its own tools', async ({ page }) => {
   await createProject(page);
-  expect(await tools(page)).toEqual(['移動畫面']);
+  expect(await tools(page)).toEqual(['移動畫面', '選圖塊', '框選']);
   await goTo(page, '上色');
   expect(await tools(page)).toEqual(['移動畫面', '畫筆', '直線', '方形', '圓形', '填滿', '選取', '取色', '高亮']);
   await expect(page.getByRole('button', { name: '用 線 A 作畫' })).toBeVisible();
@@ -49,10 +27,12 @@ test('every mode offers only its own tools', async ({ page }) => {
   await expect(page.getByRole('region', { name: '針法符號表' })).toHaveCount(0);
 });
 
-test('a blank chart has no picture mode', async ({ page }) => {
-  await createBlank(page);
-  await expect(page.getByRole('group', { name: '模式' }).getByRole('button')).toHaveText(['上色', '針法', '外形', '照著織']);
-  await expect(page.getByRole('button', { name: '上色', exact: true })).toHaveAttribute('aria-pressed', 'true');
+test('a blank chart has the same modes and opens where stitches are drawn', async ({ page }) => {
+  await page.goto('/#new');
+  await page.getByRole('button', { name: '空白織圖' }).click();
+  await page.getByRole('button', { name: '開始畫' }).click();
+  await expect(page.getByRole('group', { name: '模式' }).getByRole('button')).toHaveText(['圖片', '上色', '針法', '外形', '照著織']);
+  await expect(page.getByRole('button', { name: '針法', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('cables are copied and mirrored in the stitch mode, colours stay', async ({ page }) => {
@@ -165,7 +145,7 @@ test('undoing drops what was being moved', async ({ page }) => {
 test('a copy can be pasted again after undo, but not once its yarn is gone', async ({ page }) => {
   await createBlank(page);
   await page.getByRole('button', { name: '新增線' }).click();
-  await page.getByRole('group', { name: '要畫的東西' }).getByRole('button').last().click();
+  await page.getByRole('button', { name: '用 線 B 作畫' }).click();
   await click(page, 5, 5);
   await useTool(page, '選取');
   await drag(page, [4, 4], [6, 6]);
@@ -192,14 +172,14 @@ test('changing the mode in the middle of a stroke stops drawing', async ({ page 
   await expect(page.getByText(/用到的針法：/)).toHaveCount(0);
 });
 
-test('warns in every mode when the picture no longer fits', async ({ page }) => {
+test('warns in every mode when a block no longer fits', async ({ page }) => {
   await createProject(page);
   await goTo(page, '上色');
   await openProject(page);
   const height = page.getByRole('group', { name: '尺寸 S' }).getByLabel('高');
   await height.fill('10');
   await height.press('Enter');
-  await expect(page.getByText(/圖案超出織片/)).toBeVisible();
+  await expect(page.getByText(/圖塊超出織片/)).toBeVisible();
 });
 
 for (const width of [360, 390, 600, 800]) {

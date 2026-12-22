@@ -2,16 +2,14 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { resizeBlank, setBlankGauge } from '../core/blank';
-import { buildChart, setCells } from '../core/chart';
+import { buildChart } from '../core/chart';
+import { changeGauge, resizeBlank } from '../core/resize';
 import { makeBlankDesign, makeDesign, makeYarn } from '../core/testing';
 import type { Design } from '../core/types';
-import { PicturePanel } from './PicturePanel';
 import { SettingsPanel } from './SettingsPanel';
 import { YarnPanel } from './YarnPanel';
 
 afterEach(cleanup);
-const image = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) };
 
 function settings(design: Design = makeDesign()) {
   const onChange = vi.fn<(d: Design) => void>();
@@ -20,12 +18,7 @@ function settings(design: Design = makeDesign()) {
 }
 function yarns(design: Design = makeDesign()) {
   const onChange = vi.fn<(d: Design) => void>();
-  render(<YarnPanel design={design} grid={buildChart(design, image, 's').grid} onChange={onChange} />);
-  return onChange;
-}
-function picture(design: Design = makeDesign()) {
-  const onChange = vi.fn<(d: Design) => void>();
-  render(<PicturePanel design={design} image={image} onChange={onChange} onReplaceImage={vi.fn()} />);
+  render(<YarnPanel design={design} grid={buildChart(design, 's').grid} onChange={onChange} />);
   return onChange;
 }
 const size = (name: string) => within(screen.getByRole('group', { name: `尺寸 ${name}` }));
@@ -50,17 +43,22 @@ describe('SettingsPanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('超過 500 × 800 格，請調整尺寸或密度');
     expect(onChange).not.toHaveBeenCalled();
   });
-  test('protects the base size, and the last size', async () => {
+  test('deletes a size with everything on it, but not the last one', async () => {
     const onChange = settings();
-    expect(size('S').getByRole('button', { name: '刪除尺寸 S' })).toBeDisabled();
-    await userEvent.click(size('M').getByRole('button', { name: '刪除尺寸 M' }));
-    expect(onChange.mock.calls[0][0].sizes.map((s) => s.id)).toEqual(['s', 'l']);
+    await userEvent.click(size('S').getByRole('button', { name: '刪除尺寸 S' }));
+    const next = onChange.mock.calls[0][0];
+    expect(next.sizes.map((s) => s.id)).toEqual(['m', 'l']);
+    expect(Object.keys(next.placements)).toEqual(['m', 'l']);
+    expect(next.blocks).toHaveLength(1);
   });
   test('adds a size with its own id', async () => {
     const onChange = settings();
     await userEvent.click(screen.getByRole('button', { name: '新增尺寸' }));
     const ids = onChange.mock.calls[0][0].sizes.map((s) => s.id);
     expect(new Set(ids).size).toBe(4);
+    // It starts as a copy of the last size, blocks included
+    const { placements } = onChange.mock.calls[0][0];
+    expect(placements[ids[3]]).toEqual([{ ...placements.l[0], id: expect.not.stringMatching(/^p-l$/) }]);
   });
   test('names added sizes by a free number, because the screen already says 尺寸', async () => {
     const name = async (names: string[]) => {
@@ -74,16 +72,6 @@ describe('SettingsPanel', () => {
     expect(await name(['S', 'M', 'L'])).toBe('4');
     expect(await name(['2', '3'])).toBe('4');
   });
-  test('switches between A and B', async () => {
-    const onChange = picture();
-    await userEvent.click(screen.getByLabelText(/B 大小不變/));
-    expect(onChange.mock.calls[0][0].mode).toBe('fixed');
-  });
-  test('choosing another base size keeps every chart the same when scaling', async () => {
-    const onChange = settings();
-    await userEvent.click(size('L').getByLabelText('基準尺寸'));
-    expect(onChange.mock.calls[0][0].motif).toEqual({ baseSizeId: 'l', widthCm: 36, topCm: 12, offsetXCm: 0 });
-  });
 });
 
 describe('SettingsPanel of a blank chart', () => {
@@ -92,9 +80,7 @@ describe('SettingsPanel of a blank chart', () => {
     expect(size('S').getByLabelText('針數')).toHaveValue('40');
     expect(size('S').getByLabelText('行數')).toHaveValue('40');
     expect(size('S').getByText('約 20 × 14.3 cm')).toBeInTheDocument();
-    for (const label of ['寬', '高', '基準尺寸']) expect(size('S').queryByLabelText(label)).toBeNull();
-    expect(screen.queryByRole('heading', { name: '圖案' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '更換圖片' })).toBeNull();
+    for (const label of ['寬', '高']) expect(size('S').queryByLabelText(label)).toBeNull();
   });
   test('changes stitches and rows', async () => {
     const design = makeBlankDesign();
@@ -114,7 +100,7 @@ describe('SettingsPanel of a blank chart', () => {
     const design = makeBlankDesign();
     const onChange = settings(design);
     await retype(screen.getByLabelText('10 cm 針數'), '17');
-    expect(onChange).toHaveBeenLastCalledWith(setBlankGauge(design, { stitchesPer10cm: 17, rowsPer10cm: 28 }));
+    expect(onChange).toHaveBeenLastCalledWith(changeGauge(design, { stitchesPer10cm: 17, rowsPer10cm: 28 }));
   });
   test('any size but the last can be deleted', async () => {
     const one = makeBlankDesign();
@@ -122,7 +108,6 @@ describe('SettingsPanel of a blank chart', () => {
     await userEvent.click(size('S').getByRole('button', { name: '刪除尺寸 S' }));
     const next = onChange.mock.calls[0][0];
     expect(next.sizes.map((s) => s.id)).toEqual(['m']);
-    expect(next.motif.baseSizeId).toBe('m');
     cleanup();
     settings(one);
     expect(size('S').getByRole('button', { name: '刪除尺寸 S' })).toBeDisabled();
@@ -130,12 +115,6 @@ describe('SettingsPanel of a blank chart', () => {
 });
 
 describe('YarnPanel', () => {
-  test('offers nothing about picture colours for a blank chart', () => {
-    yarns(makeBlankDesign());
-    expect(screen.getByRole('button', { name: '新增線' })).toBeInTheDocument();
-    for (const name of ['依線色重新對色', '重新自動選色']) expect(screen.queryByRole('button', { name })).toBeNull();
-    expect(document.body.textContent).not.toContain('對色');
-  });
   test('labels estimates without a swatch as rough', () => {
     yarns();
     expect(screen.getAllByText(/粗估/).length).toBeGreaterThan(0);
@@ -156,24 +135,10 @@ describe('YarnPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: '刪除 白' }));
     expect(onChange.mock.calls[0][0].yarns).toHaveLength(1);
   });
-  test('matching again uses the real yarn colours', async () => {
-    const d = makeDesign();
-    d.yarns[1] = { ...d.yarns[1], color: [1, 2, 3] };
-    const onChange = picture(d);
-    await userEvent.click(screen.getByRole('button', { name: '依線色重新對色' }));
-    expect(onChange.mock.calls[0][0].yarns[1].matchColor).toEqual([1, 2, 3]);
-  });
-  test('picks a new palette from the picture', async () => {
-    const onChange = picture(setCells(makeDesign(), 's', [{ col: 0, row: 0 }], 1));
-    await userEvent.click(screen.getByRole('button', { name: '重新自動選色' }));
-    const next = onChange.mock.calls[0][0];
-    expect(next.yarns.map((y) => y.color)).toEqual([[255, 255, 255]]);
-    expect(next.backgroundIndex).toBe(0);
-  });
-  test('a new yarn waits outside the picture matching', async () => {
+  test('a new yarn gets a name and a symbol of its own', async () => {
     const onChange = yarns();
     await userEvent.click(screen.getByRole('button', { name: '新增線' }));
-    expect(onChange.mock.calls[0][0].yarns[2].matchColor).toBeNull();
+    expect(onChange.mock.calls[0][0].yarns[2]).toMatchObject({ name: '線 A', symbol: '●' });
   });
   test('adds up to 12 yarns', () => {
     yarns(makeDesign({ yarns: Array.from({ length: 12 }, (_, i) => makeYarn(`y${i}`, [i, i, i])) }));

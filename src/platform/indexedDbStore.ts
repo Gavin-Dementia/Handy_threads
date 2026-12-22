@@ -1,4 +1,4 @@
-import type { Project } from '../core/types';
+import type { StoredProject } from '../core/oldProject';
 import { ConflictError, type ProjectStore, type ProjectSummary } from './types';
 
 // Summaries live apart from projects so that listing never loads pictures.
@@ -44,7 +44,7 @@ export function createIndexedDbStore(dbName = 'handy-threads'): ProjectStore {
       return all!.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     },
     async load(id) {
-      return (await run<Project>('readonly', (tx) => tx.objectStore(PROJECTS).get(id))) ?? null;
+      return (await run<StoredProject>('readonly', (tx) => tx.objectStore(PROJECTS).get(id))) ?? null;
     },
     async save(project, knownVersions) {
       const { id, name, updatedAt } = project;

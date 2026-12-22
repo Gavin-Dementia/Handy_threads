@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { RgbaImage } from '../core/types';
-import { cropToDataUrl, decodeImage, toRgba, type Crop } from './image';
+import { cropToDataUrl, decodeImage, loadImage, roomyWidth, type Crop, type ImportChoice } from './image';
 import { NumberField } from './NumberField';
 
 interface Props {
-  /** Shows a name field when creating a project; omitted when replacing a picture. */
-  askName?: boolean;
-  onDone(imageDataUrl: string, image: RgbaImage, name: string): void | Promise<void>;
+  title: string;
+  nameLabel: string;
+  /** The size that the width is meant for. */
+  size: { name: string; widthCm: number; heightCm: number };
+  /** Whether there are other sizes, whose blocks may follow their width. */
+  severalSizes: boolean;
+  /** Taking yarns from the picture; left out when the project has a picture already. */
+  colors?: { label: string; start: number; least: number; most: number };
+  /** `fileName` is the name of the picture without its ending. */
+  onDone(imageDataUrl: string, image: RgbaImage, names: { given: string; fileName: string }, choice: ImportChoice): void | Promise<void>;
   onCancel(): void;
 }
 
@@ -15,10 +22,17 @@ type Drag = { kind: Corner | 'move'; startX: number; startY: number; crop: Crop 
 const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se'];
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-export function ImageImport({ askName = false, onDone, onCancel }: Props) {
+export function ImageImport({ title, nameLabel, size, severalSizes, colors, onDone, onCancel }: Props) {
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [crop, setCrop] = useState<Crop>({ x: 0, y: 0, width: 1, height: 1 });
   const [name, setName] = useState('');
+  const [fileName, setFileName] = useState('');
+  /** null follows the shape of the picture. */
+  const [width, setWidth] = useState<number | null>(null);
+  const [sameSize, setSameSize] = useState(false);
+  const [clean, setClean] = useState(false);
+  const [newColors, setNewColors] = useState(colors?.start ?? 0);
+  const widthCm = width ?? roomyWidth(size, crop.height / crop.width);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const preview = useRef<HTMLCanvasElement>(null);
@@ -40,7 +54,9 @@ export function ImageImport({ askName = false, onDone, onCancel }: Props) {
       const next = await decodeImage(file);
       setBitmap(next);
       setCrop({ x: 0, y: 0, width: next.width, height: next.height });
-      setName(file.name.replace(/\.[^.]+$/, ''));
+      const base = file.name.replace(/\.[^.]+$/, '');
+      setName(base);
+      setFileName(base);
     } catch {
       setBitmap(null);
       setError('無法讀取圖片，請使用 JPG、PNG 或 WebP');
@@ -85,7 +101,7 @@ export function ImageImport({ askName = false, onDone, onCancel }: Props) {
     setBusy(true);
     try {
       const url = await cropToDataUrl(bitmap!, crop);
-      await onDone(url, toRgba(await decodeImage(url)), name.trim() || '未命名作品');
+      await onDone(url, await loadImage(url), { given: name.trim(), fileName }, { widthCm, sameSize, clean, newColors });
     } catch {
       setError('處理圖片時發生問題，請換一張較小的圖片再試');
       setBusy(false);
@@ -97,7 +113,7 @@ export function ImageImport({ askName = false, onDone, onCancel }: Props) {
 
   return (
     <section className="panel import">
-      <h2>{askName ? '新作品' : '更換圖片'}</h2>
+      <h2>{title}</h2>
       <label className="file">
         選擇圖片
         <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void choose(e.target.files?.[0])} />
@@ -128,12 +144,34 @@ export function ImageImport({ askName = false, onDone, onCancel }: Props) {
             <NumberField label="裁切寬度" value={crop.width} onCommit={(width) => updateCrop({ ...crop, width })} suffix="px" />
             <NumberField label="裁切高度" value={crop.height} onCommit={(height) => updateCrop({ ...crop, height })} suffix="px" />
           </div>
-          {askName && (
-            <label className="field">
-              作品名稱
-              <input value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
+          <label className="field">
+            {nameLabel}
+            <input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <h3>轉成格子</h3>
+          {severalSizes && (
+            <div role="group" aria-label="各尺寸的大小">
+              <label className="check">
+                <input type="radio" name="same-size" checked={!sameSize} onChange={() => setSameSize(false)} />
+                A 跟著尺寸變大變小
+              </label>
+              <label className="check">
+                <input type="radio" name="same-size" checked={sameSize} onChange={() => setSameSize(true)} />
+                B 每個尺寸都一樣大
+              </label>
+            </div>
           )}
+          <div className="fields">
+            <NumberField label={`圖案寬度（尺寸 ${size.name}）`} value={widthCm} onCommit={setWidth} suffix="cm" />
+            {colors && (
+              <NumberField
+                label={colors.label} rule="nonNegative" value={newColors} onCommit={setNewColors} suffix="種"
+                validate={(v) => (Number.isInteger(v) && v >= colors.least && v <= colors.most ? null : `請輸入 ${colors.least} 到 ${colors.most} 的整數`)}
+              />
+            )}
+          </div>
+          <label className="check"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />清除孤立針</label>
+          <p className="hint">{colors ? '寬度和顏色之後都能再改。' : '會用現有的線色。需要別的顏色時，先到「上色」新增線。'}</p>
         </>
       )}
       <div className="actions">

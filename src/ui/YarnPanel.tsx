@@ -1,9 +1,8 @@
 import { removeYarn } from '../core/chart';
 import type { Design, Grid, Yarn } from '../core/types';
 import { estimateYarn } from '../core/yarn';
-import { newId } from '../platform/id';
 import { ColorField, TextField } from './fields';
-import { SYMBOLS } from './image';
+import { newYarns, SYMBOLS } from './image';
 import { NumberField } from './NumberField';
 
 export const MAX_YARNS = 12;
@@ -22,7 +21,6 @@ const metres = (m: number) => (m < 10 ? m.toFixed(1) : Math.ceil(m).toLocaleStri
 
 export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChange }: Props) {
   const { yarns } = design;
-  const blank = design.source === 'blank';
   const estimates = estimateYarn(grid, design);
   const patch = (index: number, change: Partial<Yarn>) =>
     onChange({ ...design, yarns: yarns.map((y, i) => (i === index ? { ...y, ...change } : y)) });
@@ -70,23 +68,13 @@ export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChang
         <div className="actions">
           <button
             disabled={yarns.length >= MAX_YARNS}
-            onClick={() => {
-              const color: [number, number, number] = [200, 60, 60];
-              const nextName = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((l) => `線 ${l}`).find((n) => !yarns.some((y) => y.name === n))!;
-              const symbol = SYMBOLS.find((s) => !yarns.some((y) => y.symbol === s)) ?? '';
-              onChange({
-                ...design,
-                yarns: [...yarns, { id: newId(), name: nextName, color, matchColor: null, symbol, ballLengthM: null, ballsOwned: null }],
-              });
-            }}
+            onClick={() => onChange({ ...design, yarns: [...yarns, ...newYarns([[200, 60, 60]], yarns)] })}
           >
             新增線
           </button>
         </div>
         <p className="hint">
-          {blank
-            ? '改線色只會換顏色，不會動到格子。新增的線可以用畫筆畫上去。'
-            : '改線色只會換顏色，不會動到格子。新增的線也不會自動用在圖案上，可以用畫筆畫上去。想照目前的線色重新分配格子時，到「圖片」模式按「依線色重新對色」。'}
+          改線色只會換顏色，不會動到格子。新增的線可以用畫筆畫上去；想讓圖片也用到，到「圖片」模式重新轉換。
         </p>
       </section>
 

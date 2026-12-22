@@ -1,21 +1,20 @@
 import { describe, expect, test } from 'vitest';
 import { copyArea, pasteClip } from './area';
-import { cutsDrawing, resizeBlank, setBlankGauge } from './blank';
+import { changeGauge, cutsDrawing, fitLayers, resizeBlank } from './resize';
 import { buildChart } from './chart';
 import { gridSize } from './gauge';
 import { NO_STITCH } from './grid';
 import { applyInk, toggleHighlight, type Ink } from './layers';
-import { makeBlankDesign } from './testing';
-import type { Design, RgbaImage } from './types';
+import { makeBlankDesign, makeDesign } from './testing';
+import type { Design } from './types';
 
-const white: RgbaImage = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) };
 const CABLE = 'c22l';
 const at = (col: number, row: number) => ({ col, row });
 const counts = (d: Design) => {
   const { cols, rows } = gridSize(d.sizes[0], d.gauge);
   return [cols, rows];
 };
-const chart = (d: Design) => buildChart(d, white, 's');
+const chart = (d: Design) => buildChart(d, 's');
 /** 40 x 40, with one mark of each kind in row 20. */
 const drawn = () => {
   let d = applyInk(makeBlankDesign(), 's', [at(10, 20)], { kind: 'yarn', index: 1 });
@@ -50,13 +49,13 @@ describe('resizeBlank', () => {
     const painted = applyInk(d, 'm', [at(1, 1)], { kind: 'yarn', index: 1 });
     const after = resizeBlank(painted, 's', 50, 50);
     expect(after.sizes[1]).toEqual(painted.sizes[1]);
-    expect(after.edits.m).toEqual(painted.edits.m);
+    expect(after.paint.m).toEqual(painted.paint.m);
   });
 });
 
 test.each([[17, 23], [20, 28], [33.3, 41.7]])('a gauge of %f x %f keeps every count', (stitchesPer10cm, rowsPer10cm) => {
   const d = resizeBlank(drawn(), 's', 137, 211);
-  const after = setBlankGauge(d, { stitchesPer10cm, rowsPer10cm });
+  const after = changeGauge(d, { stitchesPer10cm, rowsPer10cm });
   expect(after.gauge).toEqual({ stitchesPer10cm, rowsPer10cm });
   expect(counts(after)).toEqual([137, 211]);
   expect(chart(after).grid).toEqual(chart(d).grid);
@@ -106,10 +105,34 @@ describe('a paste hanging over the top left corner', () => {
     expect(cutsDrawing(d, resizeBlank(d, 's', 41, 41))).toBe(false);
     expect(cutsDrawing(d, resizeBlank(d, 's', 39, 40))).toBe(true);
   });
-  test('is harmless in a file that already has marks outside', () => {
-    const d = makeBlankDesign(40, 40, { edits: { s: { motifCols: 40, motifRows: 40, rows: { '-1': { 5: 1 }, 5: { '-1': 1 } } } } });
-    expect(cutsDrawing(d, { ...d, outline: 'similar' })).toBe(false);
-    expect(cutsDrawing(d, resizeBlank(d, 's', 39, 39))).toBe(false);
-    expect(painted(resizeBlank(d, 's', 45, 45))).toBe(0);
+});
+
+describe('a project measured in centimetres', () => {
+  const thick = { stitchesPer10cm: 15, rowsPer10cm: 21 };
+  const all = () => {
+    let d = applyInk(makeDesign(), 's', [at(70, 100)], { kind: 'yarn', index: 1 });
+    d = applyInk(d, 's', [at(60, 80)], { kind: 'stitch', id: 'purl' });
+    return applyInk(d, 's', [at(79, 111)], { kind: 'none' });
+  };
+  test('keeps blocks, touch-ups, symbols and shape under another gauge, counted from the bottom right', () => {
+    const before = all();
+    const after = fitLayers(changeGauge(before, thick));
+    expect(cutsDrawing(before, after)).toBe(false);
+    const { grid, stitches } = chart(after);
+    expect([grid.cols, grid.rows]).toEqual([60, 84]);
+    expect(stitches).toEqual([{ col: 40, row: 52, id: 'purl' }]);
+    expect(grid.cells[72 * 60 + 50]).toBe(1);
+    expect(grid.cells.at(-1)).toBe(NO_STITCH);
+    expect(after.blocks).toBe(before.blocks);
+    expect(after.placements).toBe(before.placements);
+  });
+  test('says when a new size cuts off what was drawn, but not for blocks', () => {
+    const smaller = (d: Design) => cutsDrawing(d, { ...d, sizes: d.sizes.map((s) => ({ ...s, widthCm: 20 })) });
+    expect(smaller(all())).toBe(false);
+    expect(smaller(applyInk(makeDesign(), 'm', [at(3, 3)], { kind: 'yarn', index: 1 }))).toBe(true);
+  });
+  test('stays the same object when nothing has to move', () => {
+    const d = all();
+    expect(fitLayers(d)).toBe(d);
   });
 });

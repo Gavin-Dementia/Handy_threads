@@ -1,9 +1,9 @@
+import { findVersion, setVersionCells, stackBlocks, versionGrid } from './blocks';
+import { nearestLab, srgbToOklab } from './color';
 import { gridSize } from './gauge';
-import { NO_STITCH } from './grid';
-import { editKey, layoutMotif, type Layout } from './layout';
-import { rasterize, removeIsolated } from './rasterize';
+import { NO_STITCH, TRANSPARENT } from './grid';
 import { stitchById } from './stitches';
-import type { Design, EditLayer, Grid, RgbaImage } from './types';
+import type { Design, Grid, SizeLayer, Version } from './types';
 
 export interface CellPosition {
   col: number;
@@ -16,96 +16,85 @@ export interface PlacedStitch extends CellPosition {
 
 export interface Chart {
   grid: Grid;
-  layout: Layout;
   /** Ordered by row, then column. */
   stitches: PlacedStitch[];
   /** 1 for every cell the user wants outlined; null when there are none. */
   highlight: Uint8Array | null;
 }
 
-/** The automatic conversion of the picture alone. Costly, so callers may cache it. */
-export function rasterizeMotif(design: Design, image: RgbaImage, sizeId: string): Grid {
-  const { motifCols, motifRows } = layoutMotif(design, sizeId);
-  if (design.source === 'blank') {
-    return { cols: motifCols, rows: motifRows, cells: new Uint8Array(motifCols * motifRows).fill(design.backgroundIndex) };
-  }
-  const matched = design.yarns.flatMap((y, index) => (y.matchColor ? [{ index, color: y.matchColor }] : []));
-  const BACKGROUND = 255;
-  const raw = rasterize(image, motifCols, motifRows, matched.map((m) => m.color), BACKGROUND);
-  const motif = { ...raw, cells: raw.cells.map((c) => matched[c]?.index ?? design.backgroundIndex) };
-  return design.removeIsolated ? removeIsolated(motif) : motif;
+// A chart is either one size of the fabric or one version of a block; both are asked for by id.
+
+const versionOf = (design: Design, id: string) => findVersion(design.blocks, id)?.version;
+
+export function surfaceSize(design: Design, id: string): { cols: number; rows: number } {
+  const size = design.sizes.find((s) => s.id === id);
+  if (size) return gridSize(size, design.gauge);
+  const version = versionOf(design, id);
+  if (!version) throw new Error(`Unknown chart: ${id}`);
+  return version;
 }
 
-/** Places the motif on the fabric, then applies manual edits, the fabric shape and stitch symbols. */
-export function composeChart(design: Design, motif: Grid, sizeId: string): Chart {
-  const layout = layoutMotif(design, sizeId);
-  const { cols, rows, originCol, originRow } = layout;
-  const cells = new Uint8Array(cols * rows).fill(design.backgroundIndex);
-  const put = (col: number, row: number, yarn: number) => {
-    if (col >= 0 && col < cols && row >= 0 && row < rows) cells[row * cols + col] = yarn;
-  };
-  for (let r = 0; r < motif.rows; r++) {
-    for (let c = 0; c < motif.cols; c++) put(originCol + c, originRow + r, motif.cells[r * motif.cols + c]);
+const blocksOn = (design: Design, sizeId: string, cols: number, rows: number) =>
+  stackBlocks(design.blocks, design.placements[sizeId] ?? NOTHING, cols, rows);
+/** One and the same array, because finished stacks are remembered by it. */
+const NOTHING: [] = [];
+
+/** A size: background, blocks, painted cells, fabric shape, stitch symbols. A version: just its cells. */
+export function buildChart(design: Design, id: string): Chart {
+  const version = versionOf(design, id);
+  if (version) return { grid: versionGrid(version), stitches: [], highlight: null };
+  const { cols, rows } = surfaceSize(design, id);
+  const cells = blocksOn(design, id, cols, rows).map((c) => (c === TRANSPARENT ? design.backgroundIndex : c));
+  const current = <T>(layer: SizeLayer<T> | undefined) => (layer && layer.cols === cols && layer.rows === rows ? layer.marks : {});
+  for (const [r, row] of Object.entries(current(design.paint[id]))) {
+    for (const c in row) cells[Number(r) * cols + Number(c)] = row[c];
   }
-  const layer = design.edits[editKey(design, sizeId)];
-  if (layer && matches(layer, layout)) {
-    for (const [r, row] of Object.entries(layer.rows)) {
-      for (const c in row) put(originCol + Number(c), originRow + Number(r), row[c]);
-    }
-  }
-  const shape = design.shapes[sizeId];
-  if (shape && shape.cols === cols && shape.rows === rows) {
-    for (const [r, row] of Object.entries(shape.marks)) {
-      for (const c in row) put(Number(c), Number(r), NO_STITCH);
-    }
+  for (const [r, row] of Object.entries(current(design.shapes[id]))) {
+    for (const c in row) cells[Number(r) * cols + Number(c)] = NO_STITCH;
   }
   const stitches: PlacedStitch[] = [];
-  const symbols = design.stitches[sizeId];
-  if (symbols && symbols.cols === cols && symbols.rows === rows) {
-    for (const [r, marks] of Object.entries(symbols.marks)) {
-      for (const [c, id] of Object.entries(marks)) {
-        const start = Number(r) * cols + Number(c);
-        const covered = cells.subarray(start, start + (stitchById(id)?.width ?? 1));
-        if (!covered.includes(NO_STITCH)) stitches.push({ col: Number(c), row: Number(r), id });
-      }
+  for (const [r, marks] of Object.entries(current(design.stitches[id]))) {
+    for (const [c, stitch] of Object.entries(marks)) {
+      const start = Number(r) * cols + Number(c);
+      const covered = cells.subarray(start, start + (stitchById(stitch)?.width ?? 1));
+      if (!covered.includes(NO_STITCH)) stitches.push({ col: Number(c), row: Number(r), id: stitch });
     }
   }
   let highlight: Uint8Array | null = null;
-  const lit = design.highlights[sizeId];
-  if (lit && lit.cols === cols && lit.rows === rows && Object.keys(lit.marks).length > 0) {
+  const lit = Object.entries(current(design.highlights[id]));
+  if (lit.length > 0) {
     highlight = new Uint8Array(cols * rows);
-    for (const [r, row] of Object.entries(lit.marks)) for (const c in row) highlight[Number(r) * cols + Number(c)] = 1;
+    for (const [r, row] of lit) for (const c in row) highlight[Number(r) * cols + Number(c)] = 1;
   }
-  return { grid: { cols, rows, cells }, layout, stitches, highlight };
+  return { grid: { cols, rows, cells }, stitches, highlight };
 }
 
-export function buildChart(design: Design, image: RgbaImage, sizeId: string) {
-  return composeChart(design, rasterizeMotif(design, image, sizeId), sizeId);
-}
+const withVersion = (design: Design, version: Version): Design => ({
+  ...design,
+  blocks: design.blocks.map((block) => (block.versions.some((v) => v.id === version.id)
+    ? { ...block, versions: block.versions.map((v) => (v.id === version.id ? version : v)) }
+    : block)),
+});
 
-const matches = (layer: EditLayer, layout: Layout) =>
-  layer.motifCols === layout.motifCols && layer.motifRows === layout.motifRows;
-
-export function setCells(design: Design, sizeId: string, cells: CellPosition[], yarnIndex: number): Design {
-  const layout = layoutMotif(design, sizeId);
-  const key = editKey(design, sizeId);
-  const old = design.edits[key];
-  const oldRows = old && matches(old, layout) ? old.rows : {};
-  const changed: EditLayer['rows'] = {};
-  const blank = design.source === 'blank';
+/** Gives cells another yarn. TRANSPARENT takes away what was painted, or makes a hole in a block. */
+export function setCells(design: Design, id: string, cells: CellPosition[], value: number): Design {
+  const version = versionOf(design, id);
+  if (version) return withVersion(design, setVersionCells(version, cells, value));
+  const { cols, rows } = surfaceSize(design, id);
+  const old = design.paint[id];
+  const oldMarks = old && old.cols === cols && old.rows === rows ? old.marks : {};
+  const below = value === design.backgroundIndex ? blocksOn(design, id, cols, rows) : null;
+  const changed: SizeLayer<number>['marks'] = {};
   for (const { col, row } of cells) {
-    // A picture may hang over the fabric; a blank chart has nothing outside it.
-    if (blank && (col < 0 || col >= layout.cols || row < 0 || row >= layout.rows)) continue;
-    const r = row - layout.originRow;
-    changed[r] ??= { ...oldRows[r] };
-    // Without a picture underneath, background is simply the absence of a mark.
-    if (blank && yarnIndex === design.backgroundIndex) delete changed[r][col - layout.originCol];
-    else changed[r][col - layout.originCol] = yarnIndex;
+    if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+    changed[row] ??= { ...oldMarks[row] };
+    // Bare fabric has the background colour by itself, so a new background leaves no patches.
+    if (value === TRANSPARENT || below?.[row * cols + col] === TRANSPARENT) delete changed[row][col];
+    else changed[row][col] = value;
   }
-  const layer: EditLayer = {
-    motifCols: layout.motifCols, motifRows: layout.motifRows, rows: { ...oldRows, ...changed },
-  };
-  return { ...design, edits: { ...design.edits, [key]: layer } };
+  const marks = { ...oldMarks, ...changed };
+  for (const r in changed) if (Object.keys(changed[r]).length === 0) delete marks[r];
+  return { ...design, paint: { ...design.paint, [id]: { cols, rows, marks } } };
 }
 
 export function floodCells(grid: Grid, col: number, row: number): CellPosition[] {
@@ -129,62 +118,34 @@ export function floodCells(grid: Grid, col: number, row: number): CellPosition[]
   return found;
 }
 
-/** Edit layers that `after` can no longer line up with, including the layer of the inactive mode. */
-export function staleEditKeys(before: Design, after: Design): string[] {
-  const known = new Set(before.yarns.map((y) => y.id));
-  const newPicture = before.imageDataUrl !== after.imageDataUrl;
-  const newPalette = !after.yarns.some((y) => known.has(y.id));
-  const edits = Object.entries(after.edits)
-    .filter(([key, layer]) => {
-      if (Object.keys(layer.rows).length === 0) return false;
-      if (newPicture || newPalette) return true;
-      const shared = key === 'shared';
-      const sizeId = shared ? after.sizes[0].id : key;
-      if (!after.sizes.some((s) => s.id === sizeId)) return false;
-      return !matches(layer, layoutMotif({ ...after, mode: shared ? 'fixed' : 'scale' }, sizeId));
-    })
-    .map(([key]) => key);
-  const stitches = after.sizes.flatMap((size) => {
-    const layer = after.stitches[size.id];
-    if (!layer || Object.keys(layer.marks).length === 0) return [];
-    const { cols, rows } = gridSize(size, after.gauge);
-    return layer.cols === cols && layer.rows === rows ? [] : [STITCH_KEY + size.id];
-  });
-  return [...edits, ...stitches];
-}
-
-const STITCH_KEY = 'stitch:';
-
-export function dropEdits(design: Design, keys: string[]): Design {
-  return {
-    ...design,
-    edits: Object.fromEntries(Object.entries(design.edits).filter(([k]) => !keys.includes(k))),
-    stitches: Object.fromEntries(Object.entries(design.stitches).filter(([k]) => !keys.includes(STITCH_KEY + k))),
-  };
-}
-
 export function removeYarn(design: Design, index: number): Design {
   if (design.yarns.length <= 1) throw new Error('Cannot remove the last yarn');
   if (index === design.backgroundIndex) throw new Error('Cannot remove the background yarn');
+  const yarns = design.yarns.filter((_, i) => i !== index);
   const shift = (i: number) => (i > index ? i - 1 : i);
   const backgroundIndex = shift(design.backgroundIndex);
-  const remap = (i: number) => (i === index ? backgroundIndex : shift(i));
+  // In a picture the closest colour takes over; what was painted by hand becomes plain background.
+  const closest = nearestLab(srgbToOklab(design.yarns[index].color), yarns.map((y) => srgbToOklab(y.color)));
+  const inBlock = (i: number) => (i < 0 ? i : i !== index ? shift(i) : closest === backgroundIndex ? -1 : closest);
   return {
     ...design,
-    yarns: design.yarns.filter((_, i) => i !== index),
+    yarns,
     backgroundIndex,
-    edits: Object.fromEntries(
-      Object.entries(design.edits).map(([key, layer]) => [
-        key,
-        {
-          ...layer,
-          rows: Object.fromEntries(Object.entries(layer.rows).map(([r, row]) => [
-            r, Object.fromEntries(Object.entries(row)
-              .filter(([, yarn]) => design.source !== 'blank' || yarn !== index)
-              .map(([c, yarn]) => [c, remap(yarn)])),
-          ])),
-        },
-      ]),
-    ),
+    blocks: design.blocks.map((block) => ({
+      ...block,
+      versions: block.versions.map((v) => ({ ...v, runs: v.runs.map((row) => row.map((n, i) => (i % 2 === 1 ? inBlock(n) : n))) })),
+    })),
+    paint: Object.fromEntries(Object.entries(design.paint).map(([id, layer]) => {
+      const size = design.sizes.find((s) => s.id === id);
+      const below = size && blocksOn(design, id, layer.cols, layer.rows);
+      const isBare = (r: string, c: string) => below?.[Number(r) * layer.cols + Number(c)] === TRANSPARENT;
+      return [id, {
+        ...layer,
+        marks: Object.fromEntries(Object.entries(layer.marks).map(([r, row]) => [
+          r, Object.fromEntries(Object.entries(row).flatMap(([c, yarn]) =>
+            (yarn !== index ? [[c, shift(yarn)]] : isBare(r, c) ? [] : [[c, backgroundIndex]]))),
+        ])),
+      }];
+    })),
   };
 }

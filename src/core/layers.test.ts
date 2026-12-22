@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { buildChart, dropEdits, staleEditKeys } from './chart';
-import { NO_STITCH } from './grid';
-import { applyInk, copyShapeToAll, fitShapes, toggleHighlight, type Ink } from './layers';
+import { buildChart } from './chart';
+import { NO_STITCH, TRANSPARENT } from './grid';
+import { applyInk, copyShapeToAll, toggleHighlight, type Ink } from './layers';
 import { makeDesign } from './testing';
-import type { Design, RgbaImage } from './types';
+import type { Design } from './types';
 
-const white: RgbaImage = { width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) };
-const chart = (d: Design, id = 's') => buildChart(d, white, id);
+const chart = (d: Design, id = 's') => buildChart(d, id);
 const cell = (d: Design, col: number, row: number, id = 's') => {
   const { grid } = chart(d, id);
   return grid.cells[row * grid.cols + col];
@@ -14,7 +13,6 @@ const cell = (d: Design, col: number, row: number, id = 's') => {
 const c = (col: number, row: number) => ({ col, row });
 const none: Ink = { kind: 'none' };
 const stitch = (id: string): Ink => ({ kind: 'stitch', id });
-const thick = { stitchesPer10cm: 14, rowsPer10cm: 20 };
 
 describe('fabric shape', () => {
   test('removes stitches and brings them back with their colour', () => {
@@ -26,22 +24,13 @@ describe('fabric shape', () => {
     expect(cell(back, 0, 0)).toBe(NO_STITCH);
   });
   test('belongs to one size', () => {
-    const d = applyInk(makeDesign({ mode: 'fixed' }), 's', [c(0, 0)], none);
+    const d = applyInk(makeDesign(), 's', [c(0, 0)], none);
     expect(cell(d, 0, 0, 'm')).toBe(0);
   });
   test('mirrors left and right', () => {
     const d = applyInk(makeDesign(), 's', [c(2, 5)], none, { mirror: true });
     expect(cell(d, 2, 5)).toBe(NO_STITCH);
     expect(cell(d, 77, 5)).toBe(NO_STITCH);
-  });
-  test('scales to the new stitch count instead of being lost', () => {
-    const top = Array.from({ length: 80 * 28 }, (_, i) => c(i % 80, Math.floor(i / 80))); // top quarter
-    const d = applyInk(makeDesign(), 's', top, none);
-    const after = { ...d, gauge: thick };
-    expect(staleEditKeys(d, after)).toEqual([]);
-    const { grid } = chart(fitShapes(after));
-    expect(grid.rows).toBe(80);
-    expect(grid.cells.filter((x) => x === NO_STITCH)).toHaveLength(56 * 20);
   });
   test('can be copied to every size, in proportion', () => {
     const half = Array.from({ length: 40 * 112 }, (_, i) => c(i % 40, Math.floor(i / 40)));
@@ -85,17 +74,19 @@ describe('stitch symbols', () => {
     d = applyInk(d, 's', [c(12, 4)], none);
     expect(chart(d).stitches).toEqual([]);
   });
-  test('are protected when the stitch count changes', () => {
-    const d = applyInk(makeDesign(), 's', [c(3, 4)], stitch('purl'));
-    expect(staleEditKeys(d, { ...d, gauge: thick })).toEqual(['stitch:s']);
-    expect(staleEditKeys(d, { ...d, imageDataUrl: 'data:image/png;base64,BB' })).toEqual([]);
-    expect(chart(dropEdits(d, ['stitch:s'])).stitches).toEqual([]);
-  });
 });
 
 test('yarn ink paints colours, also mirrored', () => {
   const d = applyInk(makeDesign(), 's', [c(0, 0)], { kind: 'yarn', index: 1 }, { mirror: true });
   expect([cell(d, 0, 0), cell(d, 79, 0), cell(d, 1, 0)]).toEqual([1, 1, 0]);
+  const back = applyInk(d, 's', [c(79, 0)], { kind: 'erase' }, { mirror: true });
+  expect([cell(back, 0, 0), cell(back, 79, 0)]).toEqual([0, 0]);
+});
+
+test('inks work inside a block as well, mirrored within it', () => {
+  const d = applyInk(makeDesign(), 'v-s', [c(0, 0)], { kind: 'erase' }, { mirror: true });
+  const { cells } = buildChart(d, 'v-s').grid;
+  expect([cells[0], cells[1], cells[47]]).toEqual([TRANSPARENT, 1, TRANSPARENT]);
 });
 
 describe('highlight', () => {
@@ -112,11 +103,8 @@ describe('highlight', () => {
     const d = toggleHighlight(toggleHighlight(makeDesign(), 's', [c(1, 1)]), 's', [c(1, 1), c(2, 1)]);
     expect(lit(d)).toBe(2);
   });
-  test('belongs to one size and follows a new stitch count', () => {
-    const half = Array.from({ length: 40 * 112 }, (_, i) => c(i % 40, Math.floor(i / 40)));
-    const d = toggleHighlight(makeDesign(), 's', half);
-    expect(lit(d, 'l')).toBe(0);
-    expect(lit(fitShapes({ ...d, gauge: thick }))).toBe(28 * 80);
+  test('belongs to one size', () => {
+    expect(lit(toggleHighlight(makeDesign(), 's', [c(1, 1)]), 'l')).toBe(0);
   });
 });
 

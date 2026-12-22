@@ -1,6 +1,9 @@
 import { DEFAULT_STYLE } from './SymbolStyleBar';
+import { addPicture, type ConvertOptions } from '../core/convert';
+import { gridSize } from '../core/gauge';
 import { extractPalette } from '../core/palette';
-import type { Design, Gauge, Project, RgbaImage, Yarn } from '../core/types';
+import { placeVersion, updatePlacement } from '../core/placing';
+import type { Design, Gauge, Picture, Project, Rgb, RgbaImage, Yarn } from '../core/types';
 import { newId } from '../platform/id';
 
 const MAX_SIDE = 2000;
@@ -42,35 +45,41 @@ export function toRgba(bitmap: ImageBitmap): RgbaImage {
   return { width, height, data: ctx.getImageData(0, 0, width, height).data as Uint8ClampedArray };
 }
 
-export function yarnsFromImage(image: RgbaImage, count: number): Yarn[] {
-  return extractPalette(image, count).map((color, i) => ({
-    id: newId(),
-    name: `線 ${String.fromCharCode(65 + i)}`,
-    color,
-    matchColor: color,
-    symbol: SYMBOLS[i],
-    ballLengthM: null,
-    ballsOwned: null,
-  }));
-}
+/** Decodes a stored picture. */
+export const loadImage = async (dataUrl: string): Promise<RgbaImage> => toRgba(await decodeImage(dataUrl));
 
-type Start = Pick<Design, 'source' | 'imageDataUrl' | 'imageAspect' | 'gauge' | 'sizes' | 'motif' | 'yarns'>;
+/** Yarns of these colours, named and marked unlike the ones that are there already. */
+export function newYarns(colors: Rgb[], existing: Yarn[] = []): Yarn[] {
+  const yarns = [...existing];
+  return colors.map((color) => {
+    const name = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((l) => `線 ${l}`).find((n) => !yarns.some((y) => y.name === n)) ?? '線';
+    const symbol = SYMBOLS.find((s) => !yarns.some((y) => y.symbol === s)) ?? '';
+    const yarn: Yarn = { id: newId(), name, color, symbol, ballLengthM: null, ballsOwned: null };
+    yarns.push(yarn);
+    return yarn;
+  });
+}
+export const yarnsFromImage = (image: RgbaImage, count: number, existing: Yarn[] = []): Yarn[] =>
+  newYarns(extractPalette(image, count), existing);
+
+type Start = Pick<Design, 'source' | 'gauge' | 'sizes' | 'yarns'>;
 
 const startProject = (name: string, start: Start): Project => ({
-  formatVersion: 1,
+  formatVersion: 2,
   id: newId(),
   name,
   updatedAt: new Date().toISOString(),
   design: {
     ...start,
-    mode: 'scale',
+    pictures: {},
+    blocks: [],
+    placements: {},
+    paint: {},
     backgroundIndex: 0,
-    removeIsolated: false,
     technique: 'stranded',
     maxFloatCm: 2.5,
     stitchLengthCm: null,
     construction: 'flat',
-    edits: {},
     shapes: {},
     stitches: {},
     symbolSet: 'us',
@@ -84,33 +93,50 @@ const startProject = (name: string, start: Start): Project => ({
   progress: {},
 });
 
-/** The picture starts inside a 24 × 28 cm box, which fits the smallest default size. */
-export function newProject(name: string, imageDataUrl: string, image: RgbaImage): Project {
-  const sizes = [['S', 40], ['M', 50], ['L', 60]].map(([label, cm]) => ({
-    id: newId(), name: label as string, widthCm: cm as number, heightCm: cm as number,
-  }));
-  const imageAspect = image.height / image.width;
-  return startProject(name, {
-    source: 'image',
-    imageDataUrl,
-    imageAspect,
-    gauge: { stitchesPer10cm: 20, rowsPer10cm: 28 },
-    sizes,
-    motif: { baseSizeId: sizes[0].id, widthCm: Math.min(24, 28 / imageAspect), topCm: 8, offsetXCm: 0 },
-    yarns: yarnsFromImage(image, 4),
+export interface ImportChoice extends ConvertOptions {
+  /** How many yarns to take from the picture. */
+  newColors: number;
+}
+/** Width that leaves room around a picture on a fabric of this size. */
+export const roomyWidth = (size: { widthCm: number; heightCm: number }, aspect: number): number =>
+  Math.round(Math.min(size.widthCm * 0.6, (size.heightCm * 0.7) / aspect) * 10) / 10;
+
+export const FIRST_SIZE = { name: 'S', widthCm: 40, heightCm: 40 };
+const FIRST_SIZES = [FIRST_SIZE, { name: 'M', widthCm: 50, heightCm: 50 }, { name: 'L', widthCm: 60, heightCm: 60 }];
+const FROM_TOP_CM = 8;
+
+const pictureOf = (dataUrl: string, image: RgbaImage): Picture => ({ dataUrl, aspect: image.height / image.width });
+
+/** The picture is placed on every size, a little below the upper edge. */
+export function newProject(name: string, blockName: string, dataUrl: string, image: RgbaImage, choice: ImportChoice): Project {
+  const sizes = FIRST_SIZES.map((size) => ({ ...size, id: newId() }));
+  const project = startProject(name, {
+    source: 'image', gauge: { stitchesPer10cm: 20, rowsPer10cm: 28 }, sizes, yarns: yarnsFromImage(image, Math.max(1, choice.newColors)),
   });
+  let { design, block } = addPicture(project.design, image, pictureOf(dataUrl, image), blockName, sizes[0].id, choice, newId);
+  for (const [i, size] of sizes.entries()) {
+    const id = newId();
+    const version = block.versions[i];
+    design = placeVersion(design, size.id, version.id, id);
+    const k = choice.sameSize ? 1 : size.widthCm / sizes[0].widthCm;
+    const top = Math.round((FROM_TOP_CM * k * design.gauge.rowsPer10cm) / 10);
+    const { rows } = gridSize(size, design.gauge);
+    design = updatePlacement(design, size.id, id, (p) => ({ ...p, bottom: rows - top - version.rows }));
+  }
+  return { ...project, design };
+}
+
+/** Adds a picture to a project and places it on the size being looked at. */
+export function importPicture(design: Design, sizeId: string, blockName: string, dataUrl: string, image: RgbaImage, choice: ImportChoice) {
+  const yarns = choice.newColors > 0 ? [...design.yarns, ...yarnsFromImage(image, choice.newColors, design.yarns)] : design.yarns;
+  const added = addPicture({ ...design, yarns }, image, pictureOf(dataUrl, image), blockName, sizeId, choice, newId);
+  const version = added.block.versions.find((v) => v.sizeId === sizeId)!;
+  const placementId = newId();
+  return { design: placeVersion(added.design, sizeId, version.id, placementId), placementId };
 }
 
 /** A chart to draw from scratch, with one size and one light yarn. */
 export function newBlankProject(name: string, cols: number, rows: number, gauge: Gauge): Project {
   const size = { id: newId(), name: '1', widthCm: (cols * 10) / gauge.stitchesPer10cm, heightCm: (rows * 10) / gauge.rowsPer10cm };
-  return startProject(name, {
-    source: 'blank',
-    imageDataUrl: '',
-    imageAspect: 1,
-    gauge,
-    sizes: [size],
-    motif: { baseSizeId: size.id, widthCm: 1, topCm: 0, offsetXCm: 0 },
-    yarns: [{ id: newId(), name: '線 A', color: [245, 240, 230], matchColor: null, symbol: '', ballLengthM: null, ballsOwned: null }],
-  });
+  return startProject(name, { source: 'blank', gauge, sizes: [size], yarns: newYarns([[245, 240, 230]]) });
 }

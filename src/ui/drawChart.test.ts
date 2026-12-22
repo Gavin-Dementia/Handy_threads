@@ -195,3 +195,25 @@ describe('hidesSymbols', () => {
     expect(at(5.9, { symbols: true })).toBe(false);
   });
 });
+
+describe('see-through cells of a block', () => {
+  const cells = new Uint8Array(400).fill(254);
+  cells[0] = 1;
+  const see = { ...grid, cells };
+  test('look like neither yarn nor missing stitches', () => {
+    const fills = new Set(paint({}, see).filter((c) => c.op === 'fillRect').map((c) => c.fill));
+    expect(fills).toContain('rgb(255,255,255)');
+    expect(fills).not.toContain('rgb(128,128,128)');
+    expect(fills).not.toContain('rgb(154,160,166)');
+    // Two shades, as a checked pattern
+    expect(paint({}, see).filter((c) => c.op === 'fillRect' && c.fill === 'rgb(205,205,205)').length).toBeGreaterThan(300);
+  });
+  test('cause no trouble with yarn symbols, outlines and highlights', () => {
+    const design = makeDesign({ outline: 'similar', yarns: makeDesign().yarns.map((y) => ({ ...y, symbol: 'A' })) });
+    for (const outline of ['similar', 'picked'] as const) {
+      const { ctx, calls } = fakeContext();
+      drawChart(ctx, see, { ...design, outline }, { zoom: 14, view: 'grid', symbols: true });
+      expect(calls.filter((c) => c.op === 'fillText' && c.args[0] === 'A')).toHaveLength(1);
+    }
+  });
+});

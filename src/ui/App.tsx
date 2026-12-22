@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { upgradeProject } from '../core/projectFile';
-import type { Project } from '../core/types';
+import { convertProject, isOldProject, picturesOf } from '../core/oldProject';
+import type { Project, RgbaImage } from '../core/types';
 import type { Platform } from '../platform/types';
 import { EditorPage } from './EditorPage';
+import { loadImage } from './image';
 import { NewProject } from './NewProject';
 import { ProjectList } from './ProjectList';
 import './styles.css';
@@ -39,22 +40,38 @@ export function App({ platform }: { platform: Platform }) {
   return <ProjectList store={store} onOpen={(p) => go(`p/${p}`)} onNew={() => go('new')} />;
 }
 
+/** Brings a project from an older release up to date. Nothing is stored until something is changed. */
+async function openProject(id: string, platform: Platform): Promise<Project | 'missing' | 'unreadable'> {
+  const stored = await platform.store.load(id).catch(() => null);
+  if (!stored) return 'missing';
+  if (!isOldProject(stored)) return stored;
+  try {
+    const images = new Map<string, RgbaImage>();
+    for (const url of picturesOf(stored)) images.set(url, await loadImage(url));
+    return convertProject(stored, images);
+  } catch {
+    return 'unreadable';
+  }
+}
+
+const PROBLEMS = {
+  missing: '找不到這件作品，它可能已被刪除。',
+  unreadable: '這件作品的圖片無法讀取，所以沒有打開。原本的作品沒有改動。',
+};
+
 function OpenProject({ id, platform }: { id: string; platform: Platform }) {
-  const [project, setProject] = useState<Project | null | 'loading'>('loading');
+  const [project, setProject] = useState<Project | 'missing' | 'unreadable' | 'loading'>('loading');
   useEffect(() => {
     let current = true;
-    platform.store.load(id).then(
-      (p) => current && setProject(p && upgradeProject(p)),
-      () => current && setProject(null),
-    );
+    void openProject(id, platform).then((p) => current && setProject(p));
     return () => { current = false; };
   }, [id, platform]);
 
   if (project === 'loading') return <p className="list-page">載入中…</p>;
-  if (!project) {
+  if (typeof project === 'string') {
     return (
       <main className="list-page">
-        <p role="alert">找不到這件作品，它可能已被刪除。</p>
+        <p role="alert">{PROBLEMS[project]}</p>
         <a href="#">回作品列表</a>
       </main>
     );

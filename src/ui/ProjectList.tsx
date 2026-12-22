@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { StoredProject } from '../core/oldProject';
 import { parseProject } from '../core/projectFile';
-import type { Project } from '../core/types';
 import { newId } from '../platform/id';
 import type { ProjectStore, ProjectSummary } from '../platform/types';
 import { downloadProject } from './download';
@@ -21,7 +21,7 @@ export function ProjectList({ store, onOpen, onNew }: Props) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null);
-  const [duplicate, setDuplicate] = useState<Project | null>(null);
+  const [duplicate, setDuplicate] = useState<StoredProject | null>(null);
 
   /** Runs a storage action, then refreshes the list; failures are always shown. */
   const run = useCallback(
@@ -48,7 +48,7 @@ export function ProjectList({ store, onOpen, onNew }: Props) {
     });
   }
 
-  const resolveDuplicate = (project: Project) => {
+  const resolveDuplicate = (project: StoredProject) => {
     setDuplicate(null);
     void run(() => store.save(project));
   };

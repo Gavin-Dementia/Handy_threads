@@ -28,12 +28,13 @@ export function withOrientation(jpeg: Buffer, orientation: number) {
   return Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]);
 }
 
-export async function createProject(page: Page, image?: Buffer, name = '測試作品') {
+export async function createProject(page: Page, image?: Buffer, name = '測試作品', sizes: RegExp = /^A /) {
   await page.goto('/');
   const buffer = image ?? (await drawImage(page, 200, 200, CIRCLE));
   await page.getByRole('button', { name: '新作品' }).click();
   await page.getByLabel('選擇圖片').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer });
   await page.getByLabel('作品名稱').fill(name);
+  await page.getByLabel(sizes).check();
   await page.getByRole('button', { name: '使用這張圖' }).click();
   await expect(page.getByTestId('chart')).toBeVisible();
 }
@@ -62,4 +63,29 @@ export const showAs = async (page: Page, name: string) => {
 export const openProject = async (page: Page) => {
   const details = page.locator('details.whole');
   if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) await details.locator('> summary').click();
+};
+
+/** A blank chart, which opens in the stitch mode. */
+export async function createBlank(page: Page, cols = 20, rows = 20, mode = '上色') {
+  await page.goto('/#new');
+  await page.getByRole('button', { name: '空白織圖' }).click();
+  await page.getByLabel('作品名稱').fill('麻花');
+  await page.getByLabel('針數', { exact: true }).fill(String(cols));
+  await page.getByLabel('行數', { exact: true }).fill(String(rows));
+  await page.getByRole('button', { name: '開始畫' }).click();
+  await expect(page.getByTestId('chart')).toBeVisible();
+  await goTo(page, mode);
+}
+/** Middle of a stitch on the screen, for a chart of the given size. */
+export async function at(page: Page, col: number, row: number, cols = 20, rows = 20) {
+  const box = await chartBox(page);
+  const [w, h] = [(box.width - 28) / cols, (box.height - 28) / rows];
+  return [box.x + (col + 0.5) * w, box.y + (row + 0.5) * h] as const;
+}
+/** What the knitting view says about a row is what the project really contains. */
+export const readRow = async (page: Page, row: number) => {
+  await goTo(page, '照著織');
+  await page.getByLabel('跳到第幾行').fill(String(row));
+  await page.getByLabel('跳到第幾行').press('Enter');
+  return (await page.getByTestId('runs').textContent())!.replace(/\s/g, '');
 };

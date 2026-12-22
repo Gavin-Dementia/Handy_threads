@@ -1,5 +1,5 @@
-import { resizeBlank, setBlankGauge } from '../core/blank';
 import { gridSize, MAX_COLS, MAX_ROWS } from '../core/gauge';
+import { changeGauge, resizeBlank } from '../core/resize';
 import type { Design, Gauge, Size } from '../core/types';
 import { validateDesign } from '../core/validate';
 import { newId } from '../platform/id';
@@ -28,9 +28,9 @@ export function ChartSizeField({ change, onChange, ...field }: {
 const round = (cm: number) => Math.round(cm * 10) / 10;
 
 export function SettingsPanel({ design, onChange }: Props) {
-  const { gauge, motif, sizes, mode } = design;
+  const { gauge, sizes } = design;
   const blank = design.source === 'blank';
-  const withGauge = (next: Gauge): Design => (blank ? setBlankGauge(design, next) : { ...design, gauge: next });
+  const withGauge = (next: Gauge): Design => changeGauge(design, next);
   /** Shared by every field that affects the chart size. */
   const sized = (label: string, value: number, change: (v: number) => Design, suffix: string) =>
     <ChartSizeField label={label} value={value} change={change} suffix={suffix} onChange={onChange} />;
@@ -41,21 +41,20 @@ export function SettingsPanel({ design, onChange }: Props) {
   function addSize() {
     let number = sizes.length + 1;
     while (sizes.some((s) => s.name === String(number))) number++;
-    onChange({ ...design, sizes: [...sizes, { ...sizes.at(-1)!, id: newId(), name: String(number) }] });
+    const last = sizes.at(-1)!;
+    const id = newId();
+    const placed = (design.placements[last.id] ?? []).map((p) => ({ ...p, id: newId() }));
+    onChange({
+      ...design, sizes: [...sizes, { ...last, id, name: String(number) }],
+      placements: placed.length > 0 ? { ...design.placements, [id]: placed } : design.placements,
+    });
   }
 
   function removeSize(id: string) {
-    const left = sizes.filter((s) => s.id !== id);
-    // Only pictures are measured by the base size, so a blank chart can move on to another one.
-    onChange({ ...design, sizes: left, motif: id === motif.baseSizeId ? { ...motif, baseSizeId: left[0].id } : motif });
-  }
-
-  function chooseBase(size: Size) {
-    // When scaling, convert the measurements so that no chart changes.
-    const k = mode === 'scale' ? size.widthCm / sizes.find((s) => s.id === motif.baseSizeId)!.widthCm : 1;
+    const without = <T,>(layers: Record<string, T>) => Object.fromEntries(Object.entries(layers).filter(([key]) => key !== id));
     onChange({
-      ...design,
-      motif: { baseSizeId: size.id, widthCm: motif.widthCm * k, topCm: motif.topCm * k, offsetXCm: motif.offsetXCm * k },
+      ...design, sizes: sizes.filter((s) => s.id !== id), placements: without(design.placements), paint: without(design.paint),
+      shapes: without(design.shapes), stitches: without(design.stitches), highlights: without(design.highlights),
     });
   }
 
@@ -96,15 +95,9 @@ export function SettingsPanel({ design, onChange }: Props) {
                   : `${g.cols} 針 × ${g.rows} 行（實際 ${round(g.actualWidthCm)} × ${round(g.actualHeightCm)} cm）`}
               </p>
               <div className="size-actions">
-                {!blank && (
-                  <label className="check">
-                    <input type="radio" name="base-size" checked={size.id === motif.baseSizeId} onChange={() => chooseBase(size)} />
-                    基準尺寸
-                  </label>
-                )}
                 <button
                   aria-label={`刪除尺寸 ${size.name}`}
-                  disabled={sizes.length === 1 || (!blank && size.id === motif.baseSizeId)}
+                  disabled={sizes.length === 1}
                   onClick={() => removeSize(size.id)}
                 >
                   刪除
@@ -116,7 +109,7 @@ export function SettingsPanel({ design, onChange }: Props) {
         <button onClick={addSize}>
           新增尺寸
         </button>
-        {blank && <p className="hint">加大時，新的行加在上方，新的針加在左邊；改小時也從那裡切掉。</p>}
+        <p className="hint">加大時，新的行加在上方，新的針加在左邊；改小時也從那裡切掉。圖塊的針數不會變。</p>
       </section>
 
       <section className="panel">

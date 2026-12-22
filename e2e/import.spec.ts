@@ -13,7 +13,7 @@ test('imports a cropped picture and opens the new project', async ({ page }) => 
   await page.getByRole('button', { name: '使用這張圖' }).click();
   await expect(page.getByTestId('chart')).toBeVisible();
   // 100 × 200 picture: fits 28 cm of height, so 14 cm wide = 28 stitches × 78 rows
-  await expect(page.getByText('圖案 28 針 × 78 行')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'cat 的大小' })).toContainText('S（28 × 78）');
 });
 
 test('crops by dragging a corner', async ({ page }) => {

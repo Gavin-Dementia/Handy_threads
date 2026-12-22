@@ -2,13 +2,13 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { StoredProject } from '../core/oldProject';
 import { serializeProject } from '../core/projectFile';
 import { makeProject } from '../core/testing';
-import type { Project } from '../core/types';
 import type { ProjectStore } from '../platform/types';
 import { ProjectList } from './ProjectList';
 
-function memoryStore(...initial: Project[]) {
+function memoryStore(...initial: StoredProject[]) {
   const all = new Map(initial.map((p) => [p.id, p]));
   const store: ProjectStore = {
     list: async () => [...all.values()].map(({ id, name, updatedAt }) => ({ id, name, updatedAt })),
@@ -70,7 +70,7 @@ describe('importing a project file', () => {
   });
   test.each([
     ['{', '這不是作品檔'],
-    [JSON.stringify({ ...makeProject(), formatVersion: 2 }), '這個作品檔來自較新的版本'],
+    [JSON.stringify({ ...makeProject(), formatVersion: 3 }), '這個作品檔來自較新的版本'],
     [JSON.stringify({ formatVersion: 1 }), '作品檔內容不完整或已損壞'],
   ])('explains a bad file %#', async (text, message) => {
     await upload(text);

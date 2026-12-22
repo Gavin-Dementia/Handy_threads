@@ -1,31 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { findVersion, mirrorPlacement, placementAt, shownSize, topLeft } from '../core/blocks';
 import { constrain, ellipseCells, lineCells, rectCells } from '../core/cells';
 import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Clip, type Direction, type Layer } from '../core/area';
-import { buildChart, composeChart, floodCells, type CellPosition } from '../core/chart';
-import { NO_STITCH } from '../core/grid';
+import { buildChart, floodCells, surfaceSize, type CellPosition } from '../core/chart';
+import { NO_STITCH, TRANSPARENT } from '../core/grid';
 import { applyInk, clearHighlight, clearShape, copyShapeToAll, toggleHighlight, type Ink } from '../core/layers';
+import {
+  copyPlacement, detachPlacement, movePlacement, removePlacement, saveArea, stackPlacement, sticksOut, timesPlaced, turnShown, updatePlacement,
+} from '../core/placing';
 import { stitchById } from '../core/stitches';
 import type { Design, RgbaImage } from '../core/types';
-import { fitMotif } from '../core/validate';
 import { estimateYarn, findLongFloats } from '../core/yarn';
+import { newId } from '../platform/id';
 import type { Platform } from '../platform/types';
+import { BlockPanel, versionName } from './BlockPanel';
 import { ChartCanvas, type Brush } from './ChartCanvas';
 import { DisplayMenu } from './DisplayMenu';
 import { downloadBlob, safeFilename } from './download';
 import type { View } from './drawChart';
-import type { EditorAction, EditorState } from './editorState';
+import type { EditorAction, EditorState, Question } from './editorState';
 import { chartToPng } from './exportChart';
 import { toHex } from './fields';
+import { importPicture, loadImage } from './image';
 import { ImageImport } from './ImageImport';
-import { LAYERS, TOOLS, type Mode, type Tool } from './modes';
-import { PicturePanel } from './PicturePanel';
+import { LAYERS, TOOLS, type Mode, type Tool, type Workspace } from './modes';
 import { PrintView } from './PrintView';
 import { StitchIcon, StitchPicker } from './StitchPicker';
 import { SymbolPanel } from './SymbolPanel';
 import { SymbolStyleBar } from './SymbolStyleBar';
 import { useChart } from './useChart';
 import { WholeProject } from './WholeProject';
-import { YarnPanel } from './YarnPanel';
+import { MAX_YARNS, YarnPanel } from './YarnPanel';
 
 type Area = [CellPosition, CellPosition];
 /** A copied area following the pointer. `from` is set when moving instead of copying: its top left corner. */
@@ -34,19 +39,24 @@ interface Floating {
   from?: CellPosition;
   /** What it was copied from. */
   design: Design;
-  sizeId: string;
+  chartId: string;
 }
 const NOTHING_THERE: Record<Layer, string> = {
   color: '這個範圍沒有線色。',
   stitch: '這個範圍沒有完整的針法符號。',
   shape: '這個範圍沒有去掉的針。',
 };
+const QUESTIONS: Record<Question, { title: string; text: string; yes: string }> = {
+  cut: { title: '會切掉畫過的部分', text: '改小後，上方或左邊有畫過的部分會被切掉。目前的版本會保留，之後可以還原。', yes: '切掉' },
+  reconvert: { title: '手動修改會被蓋掉', text: '這個圖塊修改過。重新轉換會照原圖重做，修改的格子會被蓋掉。目前的版本會保留，之後可以還原。', yes: '重新轉換' },
+  layout: { title: '其他尺寸的圖塊會被取代', text: '其他尺寸已經有圖塊。套用後會換成這個尺寸的排法，按「復原」可以回到現在。', yes: '套用' },
+  deleteBlock: { title: '圖塊還放在織片上', text: '刪除後，每個尺寸上的這個圖塊都會消失，按「復原」可以拿回來。', yes: '刪除圖塊' },
+};
 const cornerOf = ([a, b]: Area): CellPosition => ({ col: Math.min(a.col, b.col), row: Math.min(a.row, b.row) });
 
 interface Props {
   state: EditorState;
   dispatch(action: EditorAction): void;
-  image: RgbaImage;
   platform: Platform;
   sizeId: string;
   onSize(id: string): void;
@@ -55,23 +65,29 @@ interface Props {
   onView(view: View): void;
 }
 
-const hasEdits = (design: Design, key: string) => Object.keys(design.edits[key]?.rows ?? {}).length > 0;
-
-export function DesignView({ state, dispatch, image, platform, sizeId, onSize, mode, view, onView }: Props) {
+export function DesignView({ state, dispatch, platform, sizeId, onSize, mode, view, onView }: Props) {
   const { project, past, future, pending, refused } = state;
   const { design } = project;
-  const chart = useChart(design, image, sizeId);
-  const { grid, layout, motif } = chart;
+  const fabric = useChart(design, sizeId);
+  /** The version being edited by itself instead of the fabric. */
+  const [edited, setEdited] = useState<{ versionId: string; sizeId: string } | null>(null);
+  // Leaving the mode or the size, or undoing the block itself, ends the editing.
+  const editing = mode === 'picture' && edited?.sizeId === sizeId ? findVersion(design.blocks, edited.versionId) : null;
+  useEffect(() => { if (edited && !editing) setEdited(null); }, [edited, editing]);
+  const chartId = editing ? editing.version.id : sizeId;
+  const workspace: Workspace = editing ? 'edit' : mode;
+  const chart = useMemo(() => (chartId === sizeId ? fabric : buildChart(design, chartId)), [chartId, sizeId, fabric, design]);
+  const { grid } = chart;
   const size = design.sizes.find((s) => s.id === sizeId)!;
 
   const [symbols, setSymbols] = useState(false);
   const [showFloats, setShowFloats] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [chosenTool, setTool] = useState<Tool>('move');
-  const tool = TOOLS[mode].some(([id]) => id === chosenTool) ? chosenTool : 'move';
-  const layer = LAYERS[mode];
-  /** By id, so that deleting another yarn changes nothing. */
-  const [yarnId, setYarnId] = useState(design.yarns[0].id);
+  const tool = TOOLS[workspace].some(([id]) => id === chosenTool) ? chosenTool : 'move';
+  const layer = LAYERS[workspace];
+  /** By id, so that deleting another yarn changes nothing. null takes colours away. */
+  const [yarnId, setYarnId] = useState<string | null>(design.yarns[0].id);
   /** null clears symbols. */
   const [stitchId, setStitchId] = useState<string | null>('purl');
   const [cutting, setCutting] = useState(true);
@@ -87,25 +103,45 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
   useEffect(() => setNote(null), [area]);
   const [lifted, setFloating] = useState<Floating | null>(null);
   // Moving needs the chart it was taken from. A copy can be pasted later on, as long as the yarns are the same.
-  const floating = lifted && lifted.clip.layer === layer && lifted.sizeId === sizeId
+  const floating = lifted && lifted.clip.layer === layer && lifted.chartId === chartId
     && (lifted.from ? lifted.design === design : lifted.design.yarns === design.yarns) ? lifted : null;
   useEffect(() => { if (lifted && !floating) setFloating(null); }, [lifted, floating]);
   const [printing, setPrinting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
-  const [replacing, setReplacing] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const chosen = (workspace === 'picture' && design.placements[sizeId]?.find((p) => p.id === chosenId)) || null;
+  /** Where the block being dragged was when it was taken hold of. */
+  const grabbed = useRef<{ id: string; right: number; bottom: number } | null>(null);
+  /** Said until the design changes again. */
+  const [done, setDone] = useState<{ text: string; design: Design } | null>(null);
 
   const yarnIndex = Math.max(0, design.yarns.findIndex((y) => y.id === yarnId));
   const inks: Record<Layer, Ink> = {
-    color: { kind: 'yarn', index: yarnIndex },
+    color: yarnId === null ? { kind: 'erase' } : { kind: 'yarn', index: yarnIndex },
     stitch: stitchId === null ? { kind: 'clearStitch' } : { kind: 'stitch', id: stitchId },
     shape: { kind: cutting ? 'none' : 'restore' },
   };
   const ink = inks[layer ?? 'color'];
-  const apply = (next: Design) => dispatch({ type: 'applyDesign', design: next });
+  const apply = (next: Design, ask?: Question) => dispatch({ type: 'applyDesign', design: next, ask });
   const changeZoom = (z: number) => setZoom(Math.min(20, Math.max(1, z)));
   // Pictures are processed for a while; changes made meanwhile must not be lost.
   const latest = useRef(design);
   latest.current = design;
+
+  function withPicture(pictureId: string, change: (design: Design, image: RgbaImage) => Design, ask?: Question) {
+    setUnreadable(false);
+    loadImage(design.pictures[pictureId].dataUrl).then(
+      (image) => apply(change(latest.current, image), ask),
+      () => setUnreadable(true),
+    );
+  }
+  /** The next touch should move the block that was just put there. */
+  function chooseBlock(id: string) {
+    chooseTool('block');
+    setChosenId(id);
+  }
 
   /** After choosing what to draw, the next touch should draw it. */
   function startDrawing() {
@@ -125,7 +161,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
   useEffect(() => {
     setArea(null);
     setFloating(null);
-  }, [grid.cols, grid.rows, sizeId]);
+  }, [grid.cols, grid.rows, chartId]);
   // What was selected or copied belongs to the mode it was made in.
   useEffect(() => {
     setArea(null);
@@ -134,7 +170,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
     points.current = [];
     setPath([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [workspace]);
 
   /** The design as it would be if the pointer were lifted now. */
   function drawn(points: CellPosition[]): Design {
@@ -144,22 +180,37 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
     if (floating) {
       const { clip } = floating;
       const at = { col: last.col - Math.floor(clip.cols / 2), row: last.row - Math.floor(clip.rows / 2) };
-      const base = floating.from ? eraseClip(design, sizeId, clip, floating.from) : design;
-      return pasteClip(base, sizeId, clip, at);
+      const base = floating.from ? eraseClip(design, chartId, clip, floating.from) : design;
+      return pasteClip(base, chartId, clip, at);
     }
     const to = square && (tool === 'rect' || tool === 'ellipse') ? constrain(from, last, design.gauge) : last;
     switch (tool) {
-      case 'pen': return applyInk(design, sizeId, points, ink, { mirror });
-      case 'line': return applyInk(design, sizeId, lineCells(from, to), ink, { mirror });
-      case 'rect': return applyInk(design, sizeId, rectCells(from, to, !hollow), ink, { mirror, whole: true });
-      case 'ellipse': return applyInk(design, sizeId, ellipseCells(from, to, !hollow), ink, { mirror, whole: true });
+      case 'block': {
+        if (!grabbed.current) return design;
+        const { id, right, bottom } = grabbed.current;
+        return movePlacement(design, sizeId, id, { right: right - (last.col - from.col), bottom: bottom - (last.row - from.row) });
+      }
+      case 'pen': return applyInk(design, chartId, points, ink, { mirror });
+      case 'line': return applyInk(design, chartId, lineCells(from, to), ink, { mirror });
+      case 'rect': return applyInk(design, chartId, rectCells(from, to, !hollow), ink, { mirror, whole: true });
+      case 'ellipse': return applyInk(design, chartId, ellipseCells(from, to, !hollow), ink, { mirror, whole: true });
       default: return design;
     }
   }
 
   // Everything is drawn on a copy and becomes one undo step when the pointer lifts.
-  const shown = path.length > 0 ? composeChart(drawn(path), motif, sizeId) : chart;
-  const floats = useMemo(() => findLongFloats(grid, design), [grid, design]);
+  const current = path.length > 0 ? drawn(path) : design;
+  const shown = current === design ? chart : buildChart(current, chartId);
+  const floats = useMemo(() => (editing ? [] : findLongFloats(fabric.grid, design)), [editing, fabric, design]);
+  /** Corners of the block picked on the chart, also while it is being dragged. */
+  function frameOf(placementId: string): Area | undefined {
+    const placement = current.placements[sizeId]?.find((p) => p.id === placementId);
+    const version = placement && findVersion(current.blocks, placement.versionId)?.version;
+    if (!version) return undefined;
+    const { cols, rows } = shownSize(placement, version);
+    const at = topLeft(placement, version, grid);
+    return [at, { col: at.col + cols - 1, row: at.row + rows - 1 }];
+  }
 
   const track = (next: CellPosition[]) => {
     points.current = next;
@@ -174,21 +225,33 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
     if (floating) {
       apply(drawn(done));
       if (floating.from) setFloating(null);
-    } else if (tool === 'select') {
+    } else if (tool === 'select' || tool === 'frame') {
       setArea([at, done.at(-1)!]);
+    } else if (tool === 'block') {
+      const { col, row } = done.at(-1)!;
+      if (col !== at.col || row !== at.row) apply(drawn(done));
+      grabbed.current = null;
     } else if (tool === 'glow') {
       if (under !== NO_STITCH) apply(toggleHighlight(design, sizeId, floodCells(grid, at.col, at.row)));
     } else if (tool === 'pick') {
-      if (under !== NO_STITCH) setYarnId(design.yarns[under].id);
+      if (under !== NO_STITCH) setYarnId(under === TRANSPARENT ? null : design.yarns[under].id);
     } else if (tool === 'fill') {
-      const pointless = ink.kind === 'yarn' && (under === ink.index || under === NO_STITCH);
-      if (!pointless) apply(applyInk(design, sizeId, floodCells(grid, at.col, at.row), ink, { mirror, whole: true }));
+      const pointless = (ink.kind === 'yarn' && (under === ink.index || under === NO_STITCH)) || (ink.kind === 'erase' && under >= TRANSPARENT);
+      if (!pointless) apply(applyInk(design, chartId, floodCells(grid, at.col, at.row), ink, { mirror, whole: true }));
     } else {
       apply(drawn(done));
     }
   }
   const brush: Brush | undefined = tool === 'move' && !floating ? undefined : {
-    start: (at) => track([at]),
+    start(at) {
+      if (tool === 'block') {
+        const { cols, rows } = grid;
+        const hit = placementAt(design.blocks, design.placements[sizeId] ?? [], cols, rows, at);
+        grabbed.current = hit;
+        setChosenId(hit?.id ?? null);
+      }
+      track([at]);
+    },
     move(at) {
       const old = points.current;
       // The stroke was dropped, for example by changing the mode.
@@ -197,7 +260,10 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
       else track([old[0], at]);
     },
     end: finish,
-    cancel: () => track([]),
+    cancel() {
+      grabbed.current = null;
+      track([]);
+    },
   };
 
   /** Copies the selection, or explains why there is nothing to copy. */
@@ -209,14 +275,14 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
   }
   function flip(direction: Direction) {
     if (!takeArea()) return;
-    const next = flipArea(layer!, design, sizeId, chart, ...area!, direction);
+    const next = flipArea(layer!, design, chartId, chart, ...area!, direction);
     setNote(next ? null : '翻轉後會蓋到只框到一部分的麻花。請把整個麻花框進來。');
     if (next) apply(next);
   }
   function lift(move: boolean) {
     const clip = takeArea();
     if (!clip) return;
-    setFloating({ clip, design, sizeId, from: move ? cornerOf(area!) : undefined });
+    setFloating({ clip, design, chartId, from: move ? cornerOf(area!) : undefined });
     setArea(null);
   }
 
@@ -235,53 +301,69 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
   const otherShortages = useMemo(() => {
     if (!design.yarns.some((y) => y.ballLengthM !== null && y.ballsOwned !== null)) return [];
     return design.sizes.filter((s) => s.id !== sizeId).flatMap((s) =>
-      estimateYarn(buildChart(design, image, s.id).grid, design)
+      estimateYarn(buildChart(design, s.id).grid, design)
         .filter((e) => e.shortageM > 0)
         .map((e) => `尺寸 ${s.name}：${design.yarns[e.yarnIndex].name} 不足 ${Math.ceil(e.shortageM)} m`),
     );
-  }, [design, image, sizeId]);
+  }, [design, sizeId]);
 
   async function exportPng() {
     setExportFailed(false);
     try {
-      downloadBlob(await chartToPng(chart, design, symbols, view === 'symbol' ? 'symbol' : 'grid'), `${safeFilename(`${project.name}-${size.name}`)}.png`);
+      downloadBlob(await chartToPng(fabric, design, symbols, view === 'symbol' ? 'symbol' : 'grid'), `${safeFilename(`${project.name}-${size.name}`)}.png`);
     } catch {
       setExportFailed(true);
     }
   }
 
-  const usedStitches = [...new Set(chart.stitches.map((s) => s.id))].map((id) => stitchById(id)!);
+  function saveFrame() {
+    const next = saveArea(design, sizeId, ...area!, { block: newId(), version: newId() });
+    if (!next) return setNote('這個範圍只有底色，沒有可以存的顏色。');
+    apply(next);
+    setArea(null);
+    setDone({ text: `已存成「${next.blocks.at(-1)!.name}」。在圖塊清單按「放上」就能使用。`, design: next });
+  }
+  const usedStitches = [...new Set(fabric.stitches.map((s) => s.id))].map((id) => stitchById(id)!);
   const chosenStitch = stitchId === null ? null : stitchById(stitchId)!;
   const shaped = Object.keys(design.shapes[sizeId]?.marks ?? {}).length > 0;
-  const hiddenMode = design.mode === 'scale'
-    ? hasEdits(design, 'shared') && 'B'
-    : design.sizes.some((s) => hasEdits(design, s.id)) && 'A';
+  const placed = design.placements[sizeId] ?? [];
+  const { cols, rows } = surfaceSize(design, sizeId);
+  const update = (change: Parameters<typeof updatePlacement>[3]) => apply(updatePlacement(design, sizeId, chosen!.id, change));
 
   return (
     <div className="design">
       <main className="stage">
         {pending && (
-          <section className="panel ask" role="alertdialog" aria-label={pending.reason === 'cut' ? '會切掉畫過的部分' : '手動修改會失效'}>
-            <p>
-              {pending.reason === 'cut'
-                ? '改小後，上方或左邊有畫過的部分會被切掉。目前的版本會保留，之後可以還原。'
-                : '這個變更會讓針數或圖案改變，手動修過的格子或針法符號無法對上，需要重新轉換。目前的版本會保留，之後可以還原。'}
-            </p>
+          <section className="panel ask" role="alertdialog" aria-label={QUESTIONS[pending.reason].title}>
+            <p>{QUESTIONS[pending.reason].text}</p>
             <div className="actions">
-              <button className="primary" onClick={() => dispatch({ type: 'confirmPending' })}>{pending.reason === 'cut' ? '切掉' : '重新轉換'}</button>
+              <button className="primary" onClick={() => dispatch({ type: 'confirmPending' })}>{QUESTIONS[pending.reason].yes}</button>
               <button onClick={() => dispatch({ type: 'cancelPending' })}>取消</button>
             </div>
           </section>
         )}
-        {refused && <p role="alert" className="error">沒有套用：圖案或織片會超過 500 × 800 格。請先縮小圖案寬度，或調整尺寸和密度。</p>}
-        {replacing && (
+        {refused && <p role="alert" className="error">沒有套用：織片會超過 500 × 800 格。請調整尺寸或密度。</p>}
+        {unreadable && <p role="alert" className="error">這個圖塊的原圖無法讀取，所以沒有轉換。</p>}
+        {importing && (
           <ImageImport
-            onCancel={() => setReplacing(false)}
-            onDone={(url, next) => {
-              setReplacing(false);
-              apply(fitMotif({ ...latest.current, imageDataUrl: url, imageAspect: next.height / next.width }));
+            title="匯入圖片" nameLabel="圖塊名稱" size={size} severalSizes={design.sizes.length > 1}
+            colors={Object.keys(design.pictures).length === 0 && design.yarns.length < MAX_YARNS
+              ? { label: '從圖片加入幾種線色', start: Math.min(3, MAX_YARNS - design.yarns.length), least: 0, most: MAX_YARNS - design.yarns.length }
+              : undefined}
+            onCancel={() => setImporting(false)}
+            onDone={(url, image, { given, fileName }, choice) => {
+              const next = importPicture(latest.current, sizeId, given || fileName || '圖案', url, image, choice);
+              setImporting(false);
+              apply(next.design);
+              chooseBlock(next.placementId);
             }}
           />
+        )}
+        {editing && (
+          <div className="toolbar editing" role="status">
+            <span>正在編輯：{editing.block.name} {versionName(design, editing.version)}，會影響 {timesPlaced(design, editing.version.id)} 個</span>
+            <button className="primary" onClick={() => setEdited(null)}>完成</button>
+          </div>
         )}
         <div className="toolbar">
           <div className="segmented" role="group" aria-label="尺寸">
@@ -313,7 +395,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
 
         <div className="workspace">
           <div className="segmented tools" role="group" aria-label="工具">
-            {TOOLS[mode].map(([id, label]) => (
+            {TOOLS[workspace].map(([id, label]) => (
               <button key={id} aria-pressed={tool === id} onClick={() => chooseTool(id)}>{label}</button>
             ))}
           </div>
@@ -321,7 +403,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
             <ChartCanvas
               grid={shown.grid} stitches={shown.stitches} highlight={shown.highlight} design={design} view={view} symbols={symbols} zoom={zoom} onZoom={changeZoom}
               floats={showFloats && path.length === 0 ? floats : undefined} brush={brush}
-              selection={tool === 'select' && !floating ? (path.length > 0 ? [path[0], path.at(-1)!] : area ?? undefined) : undefined}
+              selection={(tool === 'select' || tool === 'frame') && !floating ? (path.length > 0 ? [path[0], path.at(-1)!] : area ?? undefined) : chosen ? frameOf(chosen.id) : undefined}
             />
           </div>
         </div>
@@ -332,11 +414,34 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
             <button onClick={() => lift(true)}>移動選取</button>
             <button onClick={() => flip('horizontal')}>左右翻轉</button>
             {canFlip(layer, 'vertical') && <button onClick={() => flip('vertical')}>上下翻轉</button>}
-            {layer !== 'shape' && (
+            {layer !== 'shape' && !editing && (
               <button onClick={() => { apply(toggleHighlight(design, sizeId, rectCells(...area, true))); setArea(null); }}>高亮這塊</button>
             )}
             <button onClick={() => setArea(null)}>取消選取</button>
           </div>
+        )}
+        {area && workspace === 'picture' && (
+          <div className="toolbar" role="group" aria-label="框選的範圍">
+            <button onClick={saveFrame}>另存成圖塊</button>
+            <button onClick={() => setArea(null)}>取消選取</button>
+          </div>
+        )}
+        {done?.design === design && workspace === 'picture' && <p role="status">{done.text}</p>}
+        {chosen && (
+          <div className="toolbar" role="group" aria-label="圖塊操作">
+            <button onClick={() => { setEdited({ versionId: chosen.versionId, sizeId }); setTool('pen'); }}>編輯圖塊</button>
+            <button onClick={() => { const id = newId(); apply(copyPlacement(design, sizeId, chosen.id, id)); setChosenId(id); }}>複製</button>
+            <button onClick={() => update((p) => mirrorPlacement(p, 'horizontal'))}>左右鏡像</button>
+            <button onClick={() => update((p) => mirrorPlacement(p, 'vertical'))}>上下鏡像</button>
+            <button onClick={() => apply(turnShown(design, sizeId, chosen.id))}>轉 90°</button>
+            <button disabled={placed.at(-1) === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, 1))}>上移一層</button>
+            <button disabled={placed[0] === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, -1))}>下移一層</button>
+            <button disabled={timesPlaced(design, chosen.versionId) < 2} onClick={() => apply(detachPlacement(design, sizeId, chosen.id, { block: newId(), version: newId() }))}>變成獨立圖塊</button>
+            <button onClick={() => apply(removePlacement(design, sizeId, chosen.id))}>移除</button>
+          </div>
+        )}
+        {workspace === 'picture' && !chosen && !area && placed.length > 0 && (
+          <p className="hint">用「選圖塊」點一下圖塊來選取，按住可以拖曳。用「框選」可以把一部分存成新的圖塊。</p>
         )}
         {area && note && <p className="warning" role="status">{note}</p>}
         {floating && (
@@ -347,12 +452,20 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
         )}
         {layer && !area && !floating && (
           <div className="toolbar" role="group" aria-label="要畫的東西">
-            {mode === 'color' && design.yarns.map((y, i) => (
+            {layer === 'color' && design.yarns.map((y, i) => (
               <button
-                key={y.id} className="swatch" aria-label={`用 ${y.name} 作畫`} title={y.name} aria-pressed={i === yarnIndex}
+                key={y.id} className="swatch" aria-label={`用 ${y.name} 作畫`} title={y.name} aria-pressed={yarnId !== null && i === yarnIndex}
                 style={{ background: toHex(y.color) }} onClick={() => { setYarnId(y.id); startDrawing(); }}
               />
             ))}
+            {layer === 'color' && (
+              <button
+                aria-pressed={yarnId === null} title={editing ? '看得到下面的圖塊或底色' : '去掉在「上色」畫的顏色，露出圖塊或底色'}
+                onClick={() => { setYarnId(null); startDrawing(); }}
+              >
+                {editing ? '透明' : '擦掉'}
+              </button>
+            )}
             {mode === 'stitch' && (
               <span className="labelled">
                 正在畫：{chosenStitch ? <><StitchIcon stitch={chosenStitch} set={design.symbolSet} />{chosenStitch.name}</> : '清除符號'}
@@ -373,23 +486,21 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
             )}
           </div>
         )}
-        {design.outline === 'picked' && !chart.highlight && (
+        {design.outline === 'picked' && !editing && !fabric.highlight && (
           <p className="hint">還沒有選要描邊的部分。在「上色」或「針法」用「高亮」點一個色塊，或用「選取」框一塊再按「高亮這塊」。</p>
         )}
-        {chart.highlight && <div className="toolbar"><button onClick={() => apply(clearHighlight(design, sizeId))}>清除高亮</button></div>}
+        {fabric.highlight && !editing && <div className="toolbar"><button onClick={() => apply(clearHighlight(design, sizeId))}>清除高亮</button></div>}
 
         {exportFailed && <p role="alert" className="error">無法產生圖片，裝置的記憶體可能不足。</p>}
         {printing && (
           <PrintView
-            project={project} size={size} chart={chart} view={view === 'symbol' ? 'symbol' : 'grid'}
+            project={project} size={size} chart={fabric} view={view === 'symbol' ? 'symbol' : 'grid'}
             onDone={(failure) => { setPrinting(false); setExportFailed(failure); }}
           />
         )}
-        <p><span>織片 {layout.cols} 針 × {layout.rows} 行</span>{mode === 'picture' && <>　<span>圖案 {layout.motifCols} 針 × {layout.motifRows} 行</span></>}</p>
-        {usedStitches.length > 0 && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
-        {hiddenMode && (mode === 'picture' || mode === 'color') && <p className="hint">{`${hiddenMode} 模式的手動修改還留著，到「圖片」切回 ${hiddenMode} 就會出現。`}</p>}
-        {layout.overflow && <p className="warning">圖案超出織片，超出的部分不會織到。請縮小圖案或調整位置。</p>}
-        {layout.oddMargin && <p className="warning">左右留白相差 1 針，多的一針在右邊。織片寬度加或減 1 針就能對稱。</p>}
+        <p>{editing ? `圖塊 ${grid.cols} 針 × ${grid.rows} 行` : `織片 ${cols} 針 × ${rows} 行`}</p>
+        {usedStitches.length > 0 && !editing && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
+        {!editing && sticksOut(design, sizeId) && <p className="warning">有圖塊超出織片，超出的部分不會織到。到「圖片」模式可以移動它。</p>}
         {mode === 'color' && floats.length > 0 && (
           <p className="warning">有 {floats.length.toLocaleString('zh-TW')} 處渡線超過 {design.maxFloatCm} cm。在「顯示」勾選「標出渡線」可看位置；可以改用嵌花，或在中間補幾針。</p>
         )}
@@ -397,8 +508,20 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
 
       <aside className="settings">
         <div className="mode-settings">
-          {mode === 'picture' && <PicturePanel design={design} image={image} onChange={apply} onReplaceImage={() => setReplacing(true)} />}
-          {mode === 'color' && <YarnPanel design={design} grid={grid} sizeName={size.name} otherShortages={otherShortages} onChange={apply} />}
+          {workspace === 'picture' && (
+            <BlockPanel
+              design={design} sizeId={sizeId} chosen={chosen} onChoose={chooseBlock} onChange={apply}
+              onImport={() => setImporting(true)} withPicture={withPicture}
+            />
+          )}
+          {editing && (
+            <section className="panel" aria-label="編輯說明">
+              <h2>編輯圖塊</h2>
+              <p className="hint">這裡只有這個圖塊。改完後，每個尺寸上同一個大小的「{editing.block.name}」都會一起變，鏡像和旋轉過的也一樣。</p>
+              <p className="hint">灰白格是透明的，看得到下面的圖塊或底色。用「透明」可以把格子擦掉。只想改織片上的一處時，按「完成」，再到「上色」畫。</p>
+            </section>
+          )}
+          {mode === 'color' && <YarnPanel design={design} grid={fabric.grid} sizeName={size.name} otherShortages={otherShortages} onChange={apply} />}
           {mode === 'stitch' && (
             <>
               <StitchPicker
@@ -421,7 +544,7 @@ export function DesignView({ state, dispatch, image, platform, sizeId, onSize, m
           )}
         </div>
         <WholeProject
-          id={project.id} name={project.name} design={design} cols={layout.cols} rows={layout.rows} platform={platform}
+          id={project.id} name={project.name} design={design} cols={cols} rows={rows} platform={platform}
           onRename={(name) => dispatch({ type: 'rename', name })} onChange={apply}
         >
           <button onClick={() => void exportPng()}>匯出 PNG</button>

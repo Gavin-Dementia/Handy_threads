@@ -1,16 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goTo, openProject } from './helpers';
+import { createBlank, goTo, openProject } from './helpers';
 
-async function createBlank(page: Page, cols = 40, rows = 40) {
-  await page.goto('/');
-  await page.getByRole('button', { name: '新作品' }).click();
-  await page.getByRole('button', { name: '空白織圖' }).click();
-  await page.getByLabel('作品名稱').fill('麻花');
-  await page.getByLabel('針數', { exact: true }).fill(String(cols));
-  await page.getByLabel('行數', { exact: true }).fill(String(rows));
-  await page.getByRole('button', { name: '開始畫' }).click();
-  await expect(page.getByTestId('chart')).toBeVisible();
-}
 const setRows = async (page: Page, rows: number) => {
   await openProject(page);
   const field = page.getByRole('group', { name: '尺寸 1', exact: true }).getByLabel('行數');
@@ -41,7 +31,7 @@ test('a cable survives adding rows and reloading', async ({ page }) => {
 });
 
 test('asks before cutting off a drawn row', async ({ page }) => {
-  await createBlank(page);
+  await createBlank(page, 40, 40);
   await page.getByRole('button', { name: '新增線' }).click();
   await page.getByRole('group', { name: '要畫的東西' }).getByRole('button', { name: '用 線 B 作畫' }).click();
   await clickChart(page, 40, 3);

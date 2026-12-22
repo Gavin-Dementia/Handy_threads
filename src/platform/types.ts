@@ -1,4 +1,4 @@
-import type { Project } from '../core/types';
+import type { StoredProject } from '../core/oldProject';
 
 export interface ProjectSummary {
   id: string;
@@ -10,12 +10,12 @@ export class ConflictError extends Error {}
 
 export interface ProjectStore {
   list(): Promise<ProjectSummary[]>;
-  load(id: string): Promise<Project | null>;
+  load(id: string): Promise<StoredProject | null>;
   /**
    * With `knownVersions` (values of updatedAt), rejects with ConflictError unless the stored
    * copy is one of them, so a tab cannot overwrite or revive what another tab changed.
    */
-  save(project: Project, knownVersions?: ReadonlySet<string>): Promise<void>;
+  save(project: StoredProject, knownVersions?: ReadonlySet<string>): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
