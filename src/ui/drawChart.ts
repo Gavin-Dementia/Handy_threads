@@ -75,6 +75,10 @@ export function cellAt(x: number, y: number, grid: Grid, cell: CellSize): { col:
 
 /** Marks places without a stitch. */
 const MISSING: Rgb = [154, 160, 166];
+/** Distance between the slanted lines that tell them from grey yarn, along the edge of a stitch. */
+const HATCH = 8;
+/** Contrast of these lines. */
+const HATCH_LINE = 1.7;
 const WHITE: Rgb = [255, 255, 255];
 /** The two shades of see-through cells. */
 const CLEAR: [Rgb, Rgb] = [[238, 238, 238], [205, 205, 205]];
@@ -117,7 +121,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
   const c1 = Math.min(cols, Math.ceil((vp.x + vp.width) / w));
   const r0 = Math.max(0, Math.floor(vp.y / h));
   const r1 = Math.min(rows, Math.ceil((vp.y + vp.height) / h));
-  // The symbol view leaves missing stitches as blank paper; elsewhere grey tells them from white yarn.
+  // The symbol view leaves missing stitches as blank paper; the grid view shows them grey and hatched.
   const style = view === 'symbol' ? design.symbolStyle : null;
   const glowing = style && design.outline === 'picked' ? highlight : null;
   const GLOW = 256;
@@ -143,6 +147,18 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
     return look;
   };
 
+  /** Pieces of the slanted lines over missing stitches. */
+  const hatch: [number, number, number, number][] = [];
+  const addHatch = (left: number, top: number, right: number, bottom: number) => {
+    // Counted from the corner of the chart, so the lines go on from row to row and move along when scrolling.
+    const origin = vp.x + vp.y;
+    for (let n = Math.floor((left + top + origin) / HATCH) + 1; n * HATCH - origin < right + bottom; n++) {
+      const sum = n * HATCH - origin;
+      const [x1, x2] = [Math.max(left, sum - bottom), Math.min(right, sum - top)];
+      hatch.push([x1, sum - x1, x2, sum - x2]);
+    }
+  };
+
   ctx.clearRect(0, 0, vp.width, vp.height);
   for (let r = r0; r < r1; r++) {
     for (let c = c0; c < c1; ) {
@@ -164,8 +180,16 @@ export function drawChart(ctx: CanvasRenderingContext2D, grid: Grid, design: Des
           ctx.fillRect(X(i), middle, centre - X(i), Y(r + 1) - middle);
         }
       }
+      if (key === NO_STITCH && view === 'grid') addHatch(X(c), Y(r), X(end), Y(r + 1));
       c = end;
     }
+  }
+  if (hatch.length > 0) {
+    ctx.strokeStyle = css(lineColor(MISSING, HATCH_LINE));
+    ctx.lineWidth = thin;
+    ctx.beginPath();
+    for (const [x1, y1, x2, y2] of hatch) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }
+    ctx.stroke();
   }
 
   const covered = new Set<number>();

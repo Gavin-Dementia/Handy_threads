@@ -75,6 +75,38 @@ test('missing stitches are never painted in a yarn colour', () => {
   expect(fills).not.toContain(undefined);
 });
 
+describe('hatching of missing stitches', () => {
+  // Missing: columns 5 to 7 of row 3
+  const cells = new Uint8Array(400).fill(0);
+  cells.fill(255, 65, 68);
+  /** Slanted pieces of line, in chart coordinates. */
+  const slanted = (options: Partial<DrawOptions> = {}, g = { ...grid, cells }) => {
+    const calls = paint(options, g);
+    const { x, y } = options.viewport ?? { x: 0, y: 0 };
+    return calls.flatMap((c, i) => {
+      if (c.op !== 'lineTo' || calls[i - 1].op !== 'moveTo') return [];
+      const [[x1, y1], [x2, y2]] = [calls[i - 1].args, c.args] as [number, number][];
+      return x1 !== x2 && y1 !== y2 ? [[x1 + x, y1 + y, x2 + x, y2 + y]] : [];
+    });
+  };
+  test('covers them and nothing else', () => {
+    const pieces = slanted();
+    expect(pieces.length).toBeGreaterThan(3);
+    for (const [x1, y1, x2, y2] of pieces) {
+      for (const x of [x1, x2]) expect(x >= 5 * 14 && x <= 8 * 14).toBe(true);
+      for (const y of [y1, y2]) expect(y >= 30 && y <= 40).toBe(true);
+    }
+    expect(slanted({}, grid)).toEqual([]);
+  });
+  test('is left out where missing stitches are blank', () => {
+    expect(slanted({ view: 'symbol' })).toEqual([]);
+    expect(slanted({ view: 'actual' })).toEqual([]);
+  });
+  test('stays in place on the chart while scrolling', () => {
+    expect(slanted({ viewport: { x: 13, y: 7, width: 200, height: 150 } })).toEqual(slanted());
+  });
+});
+
 describe('contrast', () => {
   const RED: Rgb = [183, 38, 58];
   const DARK: Rgb = [150, 28, 45];
@@ -209,7 +241,6 @@ describe('a highlighted area within one yarn, in the grid view', () => {
     for (let i = 0; i < path.length; i += 2) pieces.push([...path[i], ...path[i + 1]]);
     return { pieces, strokes: calls.filter((c) => c.op === 'stroke').length };
   };
-  const plain = outline([]).strokes;
 
   test('is outlined around the area, not between its stitches', () => {
     // Row 5, columns 5 and 6; a stitch is 14 x 10
@@ -225,7 +256,8 @@ describe('a highlighted area within one yarn, in the grid view', () => {
     expect(outline(Array.from({ length: 400 }, (_, i) => i)).pieces).toHaveLength(80);
   });
   test('ignores places without a stitch', () => {
-    expect(outline([105], { ...grid, cells: new Uint8Array(400).fill(255) }).strokes).toBe(plain);
+    const missing = { ...grid, cells: new Uint8Array(400).fill(255) };
+    expect(outline([105], missing).strokes).toBe(outline([], missing).strokes);
   });
 });
 
