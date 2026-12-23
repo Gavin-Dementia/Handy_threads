@@ -48,6 +48,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `core/resize.ts` | 改尺寸和密度，並檢查會不會切掉內容 |
 | `core/checks.ts`、`core/projectFile.ts`、`core/oldProject.ts` | 檢查作品檔、轉換舊作品 |
 | `core/colorClash.ts` | 找出針法和換色互相影響的地方 |
+| `core/shapingCheck.ts` | 找出加減針符號和外形針數對不上的行 |
 | `core/layers.ts` | 畫上顏色、外形、針法和高亮 |
 | `core/cells.ts` | 直線、方形、圓形 |
 | `core/area.ts` | 複製、移動、翻轉，顏色、針法和外形共用 |

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { versionGrid } from './blocks';
-import { buildChart, floodCells, removeYarn, setCells } from './chart';
+import { buildChart, floodCells, mergeYarn, removeYarn, setCells } from './chart';
 import { TRANSPARENT } from './grid';
 import { makeBlankDesign, makeDesign, makePlacement, makeVersion, makeYarn } from './testing';
 import type { Design } from './types';
@@ -144,4 +144,35 @@ test('taking away paint that is not there changes nothing', () => {
   const painted = setCells(makeDesign(), 's', [{ col: 1, row: 1 }], 1);
   expect(setCells(painted, 's', [{ col: 5, row: 5 }], TRANSPARENT)).toBe(painted);
   expect(setCells(painted, 's', [{ col: 1, row: 1 }], TRANSPARENT)).not.toBe(painted);
+});
+
+describe('merging two yarns', () => {
+  // A block with a stitch of every yarn and a hole, touch-ups on it and beside it
+  const start = (backgroundIndex: number) => {
+    const yarns = [makeYarn('a', [250, 0, 0]), makeYarn('b', [0, 0, 255]), makeYarn('c', [255, 255, 255])];
+    const block = { id: 'x', name: 'x', pictureId: null, versions: [makeVersion('x1', 4, 1, [0, 1, 2, TRANSPARENT])], colors: yarns.map((y) => ({ color: y.color, yarnId: y.id })) };
+    let d = makeDesign({ yarns, backgroundIndex, blocks: [block], placements: { s: [makePlacement('p', 'x1', 0, 0)], m: [makePlacement('q', 'x1', 5, 5)] } });
+    for (const yarn of [0, 1, 2]) d = setCells(d, 's', [at(yarn, 0), at(76 + yarn, 111)], yarn);
+    return setCells(d, 'm', [at(3, 3)], 1);
+  };
+  test.each([[0, 1, 2], [1, 0, 2], [1, 2, 2], [2, 0, 2], [2, 1, 0]])('%i into %i on background %i changes exactly its stitches', (from, into, background) => {
+    const before = start(background);
+    const after = mergeYarn(before, from, into);
+    expect(after.yarns).toEqual(before.yarns.filter((_, i) => i !== from));
+    const seen = (d: Design, id: string) => [...buildChart(d, id).grid.cells].map((c) => (c === TRANSPARENT ? c : d.yarns[c].id));
+    for (const id of ['s', 'm', 'x1']) {
+      expect(seen(after, id)).toEqual(seen(before, id).map((y) => (y === before.yarns[from].id ? before.yarns[into].id : y)));
+    }
+  });
+  test('leaves no patches on bare fabric when the background changes later', () => {
+    const d = mergeYarn(start(2), 1, 2);
+    expect(d.paint.s.marks[0]).toEqual({ 0: 0 });
+  });
+  test('is remembered by pictures for converting them again', () => {
+    expect(mergeYarn(start(2), 1, 0).blocks[0].colors!.map((c) => c.yarnId)).toEqual(['a', 'a', 'c']);
+  });
+  test('with itself changes nothing', () => {
+    const d = start(2);
+    expect(mergeYarn(d, 1, 1)).toBe(d);
+  });
 });

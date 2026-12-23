@@ -19,8 +19,8 @@ export interface EditorState {
   /** The last change was turned down because a chart would be too large. */
   refused: boolean;
 }
-/** Asked before: cutting off drawings, converting an edited block again, replacing blocks on other sizes, deleting a placed block, emptying everything. */
-export type Question = 'cut' | 'reconvert' | 'layout' | 'deleteBlock' | 'restart';
+/** Asked before: cutting off drawings, converting an edited block again, replacing blocks or stitches on other sizes, deleting a placed block or one size of it, emptying everything. */
+export type Question = 'cut' | 'reconvert' | 'layout' | 'stitches' | 'deleteBlock' | 'deleteVersion' | 'restart';
 export type EditorAction =
   | { type: 'applyDesign'; design: Design; ask?: Question }
   | { type: 'confirmPending' }

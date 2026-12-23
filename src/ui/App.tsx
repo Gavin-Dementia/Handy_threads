@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { convertProject, isOldProject, picturesOf } from '../core/oldProject';
+import { convertProject, isOldProject, picturesOf, type OldProject } from '../core/oldProject';
 import type { Project, RgbaImage } from '../core/types';
 import type { Platform } from '../platform/types';
 import { EditorPage } from './EditorPage';
@@ -42,18 +42,21 @@ export function App({ platform }: { platform: Platform }) {
   return <ProjectList store={store} onOpen={(p) => go(`p/${p}`)} onNew={phone ? undefined : () => go('new')} />;
 }
 
+/** `withoutPrevious` can be opened, but the picture of its earlier version is broken. */
+type Opened = Project | 'missing' | 'unreadable' | { withoutPrevious: Project };
+
 /** Brings a project from an older release up to date. Nothing is stored until something is changed. */
-async function openProject(id: string, platform: Platform): Promise<Project | 'missing' | 'unreadable'> {
+async function openProject(id: string, platform: Platform): Promise<Opened> {
   const stored = await platform.store.load(id).catch(() => null);
   if (!stored) return 'missing';
   if (!isOldProject(stored)) return stored;
-  try {
-    const images = new Map<string, RgbaImage>();
-    for (const url of picturesOf(stored)) images.set(url, await loadImage(url));
-    return convertProject(stored, images);
-  } catch {
-    return 'unreadable';
-  }
+  const images = new Map<string, RgbaImage>();
+  const convert = async (project: OldProject) => {
+    for (const url of picturesOf(project)) if (!images.has(url)) images.set(url, await loadImage(url));
+    return convertProject(project, images);
+  };
+  const latest: OldProject = { ...stored, previousDesign: null, previousProgress: {} };
+  return convert(stored).catch(async () => (stored.previousDesign ? { withoutPrevious: await convert(latest) } : 'unreadable' as const)).catch(() => 'unreadable' as const);
 }
 
 const PROBLEMS = {
@@ -62,7 +65,7 @@ const PROBLEMS = {
 };
 
 function OpenProject({ id, platform }: { id: string; platform: Platform }) {
-  const [project, setProject] = useState<Project | 'missing' | 'unreadable' | 'loading'>('loading');
+  const [project, setProject] = useState<Opened | 'loading'>('loading');
   useEffect(() => {
     let current = true;
     void openProject(id, platform).then((p) => current && setProject(p));
@@ -74,6 +77,15 @@ function OpenProject({ id, platform }: { id: string; platform: Platform }) {
     return (
       <main className="list-page">
         <p role="alert">{PROBLEMS[project]}</p>
+        <a href="#">回作品列表</a>
+      </main>
+    );
+  }
+  if ('withoutPrevious' in project) {
+    return (
+      <main className="list-page">
+        <p role="alert">這件作品可以打開，但上一版的圖片無法讀取。不要上一版直接打開後，就不能再「還原上一版」；開始修改時，存著的上一版也會被拿掉。想留著的話，先回作品列表匯出。</p>
+        <div className="actions"><button className="primary" onClick={() => setProject(project.withoutPrevious)}>不要上一版，直接打開</button></div>
         <a href="#">回作品列表</a>
       </main>
     );

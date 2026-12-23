@@ -157,3 +157,23 @@ describe('the colours of a picture', () => {
     expect(used({ ...block, versions: [addVersion(design, block.id, photo, 6, false, 'own').blocks.at(-1)!.versions.at(-1)!] })).toEqual(new Set([1, 2]));
   });
 });
+
+describe('removing single stitches', () => {
+  const picture = { dataUrl: 'data:image/png;base64,CCCC', aspect: 1 };
+  // A red speck on white
+  const speck = image('wwww', 'wrww', 'wwww', 'wwww');
+  const small = makeDesign({ gauge: { stitchesPer10cm: 10, rowsPer10cm: 10 }, sizes: [{ id: 's', name: 'S', widthCm: 4, heightCm: 4 }], blocks: [], placements: {}, pictures: {} });
+  const add = (clean: boolean) => { let n = 0; return addPicture(small, speck, picture, '花', 's', { widthCm: 4, sameSize: false, clean }, () => `n${++n}`).design; };
+  const yarns = [makeYarn('w', WHITE), makeYarn('r', RED)];
+  const reds = (d: Design) => [...versionGrid(d.blocks[0].versions[0]).cells].filter((c) => c === 1).length;
+  test('is remembered when yarns are chosen anew', () => {
+    expect(reds(recolor(add(false), speck, yarns))).toBe(1);
+    expect(reds(recolor(add(true), speck, yarns))).toBe(0);
+  });
+  test('follows the latest conversion', () => {
+    const again = (from: boolean, to: boolean) => { const d = add(from); return reconvert(d, d.blocks[0].versions[0].id, speck, 4, to); };
+    expect(reds(recolor(again(true, false), speck, yarns))).toBe(1);
+    expect(reds(recolor(again(false, true), speck, yarns))).toBe(0);
+    expect(addVersion(add(false), add(false).blocks[0].id, speck, 4, true, 'own').blocks[0].clean).toBe(true);
+  });
+});

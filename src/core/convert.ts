@@ -85,7 +85,7 @@ export function addPicture(
     if (!done.has(key)) done.set(key, convertFor(design, image, counts, options.colors, options.clean));
     return { id: newId(), sizeId: size.id, ...counts, runs: done.get(key)!, edited: false };
   });
-  const block: Block = { id: newId(), name, pictureId: newId(), versions, ...(options.colors && { colors: options.colors }) };
+  const block: Block = { id: newId(), name, pictureId: newId(), versions, ...remember(options.clean, options.colors) };
   return { design: { ...design, pictures: { ...design.pictures, [block.pictureId!]: picture }, blocks: [...design.blocks, block] }, block };
 }
 
@@ -94,7 +94,7 @@ const fromPicture = (design: Design, block: Block, image: RgbaImage, cols: numbe
   return { cols, rows, runs: convertFor(design, image, { cols, rows }, colors, clean), edited: false };
 };
 
-const remember = (colors: PictureColor[] | undefined) => (colors ? { colors } : {});
+const remember = (clean: boolean, colors: PictureColor[] | undefined) => ({ clean, ...(colors && { colors }) });
 
 /** Redoes one version from its picture, with the yarns and gauge of now. `colors` replaces the earlier choice. Placements stay around their middle. */
 export function reconvert(design: Design, versionId: string, image: RgbaImage, cols: number, clean: boolean, colors?: PictureColor[]): Design {
@@ -111,7 +111,7 @@ export function reconvert(design: Design, versionId: string, image: RgbaImage, c
   };
   return {
     ...design,
-    blocks: design.blocks.map((b) => (b === block ? { ...b, ...remember(colors), versions: b.versions.map((v) => (v === version ? next : v)) } : b)),
+    blocks: design.blocks.map((b) => (b === block ? { ...b, ...remember(clean, colors), versions: b.versions.map((v) => (v === version ? next : v)) } : b)),
     placements: Object.fromEntries(Object.entries(design.placements).map(([id, all]) => [id, all.map(refit)])),
   };
 }
@@ -120,7 +120,7 @@ export function addVersion(design: Design, blockId: string, image: RgbaImage, co
   return {
     ...design,
     blocks: design.blocks.map((b) => (b.id === blockId
-      ? { ...b, ...remember(colors), versions: [...b.versions, { id, sizeId: null, ...fromPicture(design, b, image, cols, clean, colors ?? b.colors) }] } : b)),
+      ? { ...b, ...remember(clean, colors), versions: [...b.versions, { id, sizeId: null, ...fromPicture(design, b, image, cols, clean, colors ?? b.colors) }] } : b)),
   };
 }
 
@@ -138,5 +138,5 @@ export function recolor(
 ): Design {
   if (!canRecolor(design)) return design;
   const next = { ...design, yarns, backgroundIndex: 0 };
-  return { ...next, blocks: design.blocks.map((b) => ({ ...b, colors, versions: b.versions.map((v) => ({ ...v, runs: convertColors(image, v, colors, next, false) })) })) };
+  return { ...next, blocks: design.blocks.map((b) => ({ ...b, colors, versions: b.versions.map((v) => ({ ...v, runs: convertColors(image, v, colors, next, b.clean ?? false) })) })) };
 }

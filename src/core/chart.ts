@@ -119,22 +119,15 @@ export function floodCells(grid: Grid, col: number, row: number): CellPosition[]
   return found;
 }
 
-export function removeYarn(design: Design, index: number): Design {
-  if (design.yarns.length <= 1) throw new Error('Cannot remove the last yarn');
-  if (index === design.backgroundIndex) throw new Error('Cannot remove the background yarn');
-  const yarns = design.yarns.filter((_, i) => i !== index);
-  const shift = (i: number) => (i > index ? i - 1 : i);
-  const backgroundIndex = shift(design.backgroundIndex);
-  // In a picture the closest colour takes over; what was painted by hand becomes plain background.
-  const closest = nearestLab(srgbToOklab(design.yarns[index].color), yarns.map((y) => srgbToOklab(y.color)));
-  const inBlock = (i: number) => (i < 0 ? i : i !== index ? shift(i) : closest === backgroundIndex ? -1 : closest);
+/** Takes a yarn out of the list. `inBlock` and `inPaint` say what each yarn becomes, as an index in the new list. */
+function replaceYarn(design: Design, index: number, backgroundIndex: number, inBlock: (yarn: number) => number, inPaint: (yarn: number) => number): Design {
   return {
     ...design,
-    yarns,
+    yarns: design.yarns.filter((_, i) => i !== index),
     backgroundIndex,
     blocks: design.blocks.map((block) => ({
       ...block,
-      versions: block.versions.map((v) => ({ ...v, runs: v.runs.map((row) => row.map((n, i) => (i % 2 === 1 ? inBlock(n) : n))) })),
+      versions: block.versions.map((v) => ({ ...v, runs: v.runs.map((row) => row.map((n, i) => (i % 2 === 1 && n >= 0 ? inBlock(n) : n))) })),
     })),
     paint: Object.fromEntries(Object.entries(design.paint).map(([id, layer]) => {
       const size = design.sizes.find((s) => s.id === id);
@@ -143,10 +136,40 @@ export function removeYarn(design: Design, index: number): Design {
       return [id, {
         ...layer,
         marks: Object.fromEntries(Object.entries(layer.marks).map(([r, row]) => [
-          r, Object.fromEntries(Object.entries(row).flatMap(([c, yarn]) =>
-            (yarn !== index ? [[c, shift(yarn)]] : isBare(r, c) ? [] : [[c, backgroundIndex]]))),
+          r, Object.fromEntries(Object.entries(row).flatMap(([c, yarn]) => {
+            const next = inPaint(yarn);
+            return next === backgroundIndex && isBare(r, c) ? [] : [[c, next]];
+          })),
         ])),
       }];
     })),
+  };
+}
+
+export function removeYarn(design: Design, index: number): Design {
+  if (design.yarns.length <= 1) throw new Error('Cannot remove the last yarn');
+  if (index === design.backgroundIndex) throw new Error('Cannot remove the background yarn');
+  const shift = (i: number) => (i > index ? i - 1 : i);
+  const backgroundIndex = shift(design.backgroundIndex);
+  // In a picture the closest colour takes over; what was painted by hand becomes plain background.
+  const rest = design.yarns.filter((_, i) => i !== index);
+  const closest = nearestLab(srgbToOklab(design.yarns[index].color), rest.map((y) => srgbToOklab(y.color)));
+  return replaceYarn(design, index, backgroundIndex,
+    (i) => (i !== index ? shift(i) : closest === backgroundIndex ? -1 : closest),
+    (i) => (i === index ? backgroundIndex : shift(i)));
+}
+
+/** Knits every stitch of one yarn with another one, on all sizes and in all blocks, and takes the first one out of the list. */
+export function mergeYarn(design: Design, from: number, into: number): Design {
+  if (from === into) return design;
+  const next = (i: number) => {
+    const kept = i === from ? into : i;
+    return kept > from ? kept - 1 : kept;
+  };
+  const [old, other] = [design.yarns[from].id, design.yarns[into].id];
+  const merged = replaceYarn(design, from, next(design.backgroundIndex), next, next);
+  return {
+    ...merged,
+    blocks: merged.blocks.map((b) => (b.colors ? { ...b, colors: b.colors.map((c) => (c.yarnId === old ? { ...c, yarnId: other } : c)) } : b)),
   };
 }

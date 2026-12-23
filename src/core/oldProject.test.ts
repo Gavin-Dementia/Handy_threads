@@ -60,6 +60,9 @@ describe('the block made from an old picture', () => {
     expect(new Set(Object.values(b.placements).map(([p]) => p.versionId)).size).toBe(1);
     expect(b.pictures[b.blocks[0].pictureId!]).toEqual({ dataUrl: url, aspect: 1 });
   });
+  test('remembers whether single stitches were removed', () => {
+    expect([true, false].map((removeIsolated) => convert(base({ removeIsolated })).blocks[0].clean)).toEqual([true, false]);
+  });
   test('keeps the picture transparent where it has the background colour', () => {
     const cells = versionGrid(convert(base()).blocks[0].versions[0]).cells;
     expect(cells).not.toContain(1);

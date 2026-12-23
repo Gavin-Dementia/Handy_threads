@@ -151,6 +151,32 @@ export function copyShapeToAll(design: Design, fromId: string): Design {
   return { ...design, shapes };
 }
 
+/**
+ * Puts the stitches of one size on all others, as many stitches wide and high as they are: stretching would tear cables apart.
+ * Rows count from the bottom, and the middle stays the middle. `left` is how many did not fit somewhere.
+ */
+export function copyStitchesToAll(design: Design, fromId: string): { design: Design; left: number } {
+  const from = design.stitches[fromId];
+  if (!from) return { design, left: 0 };
+  let left = 0;
+  const stitches = Object.fromEntries(design.sizes.map(({ id }): [string, SizeLayer<string>] => {
+    if (id === fromId) return [id, from];
+    const { cols, rows } = surfaceSize(design, id);
+    const across = Math.floor((cols - from.cols) / 2);
+    const down = rows - from.rows;
+    const marks: SizeLayer<string>['marks'] = {};
+    for (const [r, row] of Object.entries(from.marks)) {
+      for (const [c, stitch] of Object.entries(row)) {
+        const [col, to] = [Number(c) + across, Number(r) + down];
+        if (to < 0 || col < 0 || col + (stitchById(stitch)?.width ?? 1) > cols) left++;
+        else (marks[to] ??= {})[col] = stitch;
+      }
+    }
+    return [id, { cols, rows, marks }];
+  }));
+  return { design: { ...design, stitches }, left };
+}
+
 const ERASERS: Record<Layer, Ink> = { color: { kind: 'erase' }, stitch: { kind: 'clearStitch' }, shape: { kind: 'restore' } };
 
 /** Takes away what one layer holds on these cells, or returns the same design when there is nothing. */

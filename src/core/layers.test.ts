@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { buildChart } from './chart';
 import { NO_STITCH, TRANSPARENT } from './grid';
-import { applyInk, clearLayer, copyShapeToAll, eraseArea, startOver, toggleHighlight, type Ink } from './layers';
+import { applyInk, clearLayer, copyShapeToAll, copyStitchesToAll, eraseArea, startOver, toggleHighlight, type Ink } from './layers';
 import { makeDesign } from './testing';
 import type { Design } from './types';
 
@@ -168,5 +168,27 @@ describe('eraseArea', () => {
     const erased = eraseArea(d, id, 'color', area);
     expect(cell(erased, 2, 1, id)).toBe(TRANSPARENT);
     expect(eraseArea(erased, id, 'color', area)).toBe(erased);
+  });
+});
+
+describe('stitches for the other sizes', () => {
+  // S has 80 x 112 stitches, M 100 x 140
+  test('keep their size, count rows from the bottom and stay around the middle', () => {
+    const d = applyInk(applyInk(makeDesign(), 's', [c(38, 111)], stitch('c22l')), 's', [c(0, 0)], stitch('purl'));
+    const { design, left } = copyStitchesToAll(d, 's');
+    expect(chart(design, 'm').stitches).toEqual([{ col: 10, row: 28, id: 'purl' }, { col: 48, row: 139, id: 'c22l' }]);
+    expect(design.stitches.s).toBe(d.stitches.s);
+    expect(left).toBe(0);
+  });
+  test('are left out where they do not fit, whole cables only', () => {
+    // The left edge of S is column 10 of M
+    const d = applyInk(makeDesign(), 'm', [c(10, 139), c(12, 139), c(50, 0)], stitch('purl'));
+    const { design, left } = copyStitchesToAll(applyInk(d, 'm', [c(7, 100)], stitch('c22l')), 'm');
+    expect(chart(design, 's').stitches).toEqual([{ col: 0, row: 111, id: 'purl' }, { col: 2, row: 111, id: 'purl' }]);
+    expect(left).toBe(2);
+  });
+  test('replace what is there', () => {
+    const d = applyInk(applyInk(makeDesign(), 's', [c(40, 111)], stitch('purl')), 'm', [c(1, 1)], stitch('purl'));
+    expect(chart(copyStitchesToAll(d, 's').design, 'm').stitches).toEqual([{ col: 50, row: 139, id: 'purl' }]);
   });
 });

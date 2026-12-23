@@ -25,6 +25,7 @@ export interface PictureColor { color: Rgb; yarnId: string | null }
 export interface Block {
   id: string; name: string; pictureId: string | null; versions: Version[];
   colors?: PictureColor[];                             // 上次轉換時的選擇；沒有時每格用最接近的線
+  clean?: boolean;                                     // 上次轉換時有沒有清除孤立針
 }
 /** 把一個版本放在一個尺寸的織片上。right、bottom 是距織片右緣、下緣幾格，可為負 */
 export interface Placement {

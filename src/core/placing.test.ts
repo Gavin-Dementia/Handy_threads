@@ -4,7 +4,7 @@ import { buildChart, setCells } from './chart';
 import { TRANSPARENT } from './grid';
 import { applyInk } from './layers';
 import {
-  centrePlacement, copyLayout, copyPlacement, deleteBlock, detachPlacement, movePlacement, placeVersion, removePlacement,
+  centrePlacement, copyLayout, copyPlacement, deleteBlock, deleteVersion, detachPlacement, movePlacement, placeVersion, removePlacement,
   saveArea, sizesWithBlocks, stackPlacement, sticksOut, timesPlaced, turnShown,
 } from './placing';
 import { makeDesign, makePlacement, makeVersion, makeYarn } from './testing';
@@ -146,5 +146,19 @@ describe('copying the layout to other sizes', () => {
   test('says which other sizes would lose something', () => {
     expect(sizesWithBlocks(makeDesign(), 's')).toEqual(['M', 'L']);
     expect(sizesWithBlocks({ ...makeDesign(), placements: { s: makeDesign().placements.s, m: [] } }, 's')).toEqual([]);
+  });
+});
+
+describe('deleting one size of a block', () => {
+  test('takes it off the fabric and leaves the other ones', () => {
+    const d = placeVersion(makeDesign(), 'm', 'v-s', 'extra');
+    const after = deleteVersion(d, 'v-s');
+    expect(after.blocks[0].versions.map((v) => v.id)).toEqual(['v-m', 'v-l']);
+    expect(after.placements).toEqual({ ...makeDesign().placements, s: [] });
+    expect(after.pictures).toBe(d.pictures);
+  });
+  test('is refused for the last one', () => {
+    const d = deleteVersion(deleteVersion(makeDesign(), 'v-s'), 'v-m');
+    expect(() => deleteVersion(d, 'v-l')).toThrow();
   });
 });

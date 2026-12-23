@@ -17,11 +17,13 @@ interface Props {
   /** Yarn missing in sizes other than the one being viewed. */
   otherShortages?: string[];
   onChange(design: Design): void;
+  /** Knits all stitches of one yarn with another. Both by index. */
+  onMerge(from: number, into: number): void;
 }
 
 const metres = (m: number) => (m < 10 ? m.toFixed(1) : Math.ceil(m).toLocaleString('zh-TW'));
 
-export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChange }: Props) {
+export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChange, onMerge }: Props) {
   const { yarns } = design;
   const estimates = estimateYarn(grid, design);
   const patch = (index: number, change: Partial<Yarn>) =>
@@ -58,6 +60,12 @@ export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChang
                   <input type="radio" name="background" checked={design.backgroundIndex === i} onChange={() => onChange({ ...design, backgroundIndex: i })} />
                   底色
                 </label>
+                {yarns.length > 1 && (
+                  <select aria-label={`把 ${yarn.name} 合併到`} title="把這條線的格子全部改成另一條，再移除這條線" value="" onChange={(ev) => onMerge(i, Number(ev.target.value))}>
+                    <option value="" disabled>合併到…</option>
+                    {yarns.map((y, n) => (n === i ? null : <option key={y.id} value={n}>{y.name}</option>))}
+                  </select>
+                )}
                 <button aria-label={`刪除 ${yarn.name}`} disabled={yarns.length === 1 || design.backgroundIndex === i} onClick={() => onChange(removeYarn(design, i))}>
                   刪除
                 </button>

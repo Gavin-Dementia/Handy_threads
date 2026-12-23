@@ -18,7 +18,7 @@ function settings(design: Design = makeDesign()) {
 }
 function yarns(design: Design = makeDesign()) {
   const onChange = vi.fn<(d: Design) => void>();
-  render(<YarnPanel design={design} grid={buildChart(design, 's').grid} onChange={onChange} />);
+  render(<YarnPanel design={design} grid={buildChart(design, 's').grid} onChange={onChange} onMerge={vi.fn()} />);
   return onChange;
 }
 const size = (name: string) => within(screen.getByRole('group', { name: `尺寸 ${name}` }));

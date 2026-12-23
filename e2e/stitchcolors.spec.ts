@@ -32,6 +32,24 @@ test('stitch symbols can be drawn without the colours, which are still there for
   await expect.poll(() => colourful(page)).toBeGreaterThan(50);
 });
 
+test('yarn letters cannot be switched on while the yarn colours are hidden, and the choice is kept', async ({ page }) => {
+  await createBlank(page);
+  await goTo(page, '針法');
+  const menu = await openDisplay(page);
+  const letters = menu.getByLabel('線色符號');
+  await menu.getByRole('button', { name: '淡化' }).click();
+  await letters.check();
+  await menu.getByRole('button', { name: '隱藏' }).click();
+  await expect(letters).toBeDisabled();
+  // Hidden colours only matter to the symbol view.
+  await menu.getByRole('button', { name: '格子' }).click();
+  await expect(letters).toBeEnabled();
+  await menu.getByRole('button', { name: '符號', exact: true }).click();
+  await menu.getByRole('button', { name: '只留邊界' }).click();
+  await expect(letters).toBeEnabled();
+  await expect(letters).toBeChecked();
+});
+
 test('a project from a picture starts with the edges of the colours', async ({ page }) => {
   await createProject(page);
   await goTo(page, '針法');

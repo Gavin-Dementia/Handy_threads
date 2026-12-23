@@ -3,7 +3,7 @@ import { findVersion, shownSize, topLeft } from '../core/blocks';
 import { surfaceSize } from '../core/chart';
 import { addVersion, canRecolor, isEmpty, reconvert, recolor, rowsForCols } from '../core/convert';
 import { MAX_COLS, MAX_ROWS } from '../core/gauge';
-import { centrePlacement, copyLayout, deleteBlock, movePlacement, placeVersion, sizesWithBlocks, timesPlaced } from '../core/placing';
+import { centrePlacement, copyLayout, deleteBlock, deleteVersion, movePlacement, placeVersion, sizesWithBlocks, timesPlaced } from '../core/placing';
 import type { Block, Design, PictureColor, Placement, RgbaImage, Version } from '../core/types';
 import { newId } from '../platform/id';
 import { t } from './language';
@@ -26,8 +26,8 @@ interface Props {
   onChoose(placementId: string): void;
   onChange(design: Design, ask?: Question): void;
   onImport(): void;
-  /** Reads a picture, then changes the design as it is by then. `ask` looks at that design, too. */
-  withPicture(pictureId: string, change: (design: Design, image: RgbaImage) => Design, ask?: (design: Design) => Question | undefined): void;
+  /** Reads a picture, then changes the design as it is by then. `ask` looks at that design, too. `said` is shown afterwards. */
+  withPicture(pictureId: string, change: (design: Design, image: RgbaImage) => Design, ask?: (design: Design) => Question | undefined, said?: string): void;
   /** A picture is being read. */
   busy: boolean;
 }
@@ -73,6 +73,14 @@ export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImpor
                 <select aria-label={`${block.name} 的大小`} value={version.id} onChange={(e) => setPicked({ ...picked, [block.id]: e.target.value })}>
                   {block.versions.map((v) => <option key={v.id} value={v.id}>{versionName(design, v)}</option>)}
                 </select>
+                {block.versions.length > 1 && (
+                  <button
+                    className="block-version" aria-label={`只刪除 ${block.name} 的 ${versionName(design, version)}`} title="只刪除選到的這個大小"
+                    onClick={() => onChange(deleteVersion(design, version.id), timesPlaced(design, version.id) > 0 ? 'deleteVersion' : undefined)}
+                  >
+                    刪除大小
+                  </button>
+                )}
                 <button aria-label={`放上 ${block.name}`} onClick={() => place(block)}>放上</button>
                 <button aria-label={`刪除圖塊 ${block.name}`} onClick={() => onChange(deleteBlock(design, block.id), count(block) > 0 ? 'deleteBlock' : undefined)}>刪除</button>
                 {isEmpty(version) && <p className="warning">這個圖塊的顏色全是底色或透明，所以看不到。點選圖塊，在「重新轉換」替它的顏色選線。</p>}
@@ -92,7 +100,7 @@ export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImpor
       {chosen && found && (
         <Chosen
           key={`${chosen.id} ${chosen.versionId} ${found.version.cols}`} design={design} sizeId={sizeId} placement={chosen} block={found.block} version={found.version}
-          onChange={onChange} withPicture={withPicture} busy={busy}
+          onChange={onChange} withPicture={withPicture} busy={busy} onAdded={(id) => setPicked({ ...picked, [found.block.id]: id })}
         />
       )}
       <Colors design={design} withPicture={withPicture} busy={busy} />
@@ -100,9 +108,13 @@ export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImpor
   );
 }
 
-interface ChosenProps extends Pick<Props, 'design' | 'sizeId' | 'onChange' | 'withPicture' | 'busy'> { placement: Placement; block: Block; version: Version }
+interface ChosenProps extends Pick<Props, 'design' | 'sizeId' | 'onChange' | 'withPicture' | 'busy'> {
+  placement: Placement; block: Block; version: Version;
+  /** A version was made that should be offered next. */
+  onAdded(versionId: string): void;
+}
 
-function Chosen({ design, sizeId, placement, block, version, onChange, withPicture, busy }: ChosenProps) {
+function Chosen({ design, sizeId, placement, block, version, onChange, withPicture, busy, onAdded }: ChosenProps) {
   const fabric = surfaceSize(design, sizeId);
   const shown = shownSize(placement, version);
   const left = topLeft(placement, version, fabric).col;
@@ -123,17 +135,17 @@ function Chosen({ design, sizeId, placement, block, version, onChange, withPictu
       </div>
       <button onClick={() => onChange(centrePlacement(design, sizeId, placement.id))}>水平置中</button>
       {Math.abs(left - placement.right) === 1 && <p className="hint">左右留白相差 1 針。織片寬度加或減 1 針就能對稱。</p>}
-      {picture && <Reconvert key={JSON.stringify(block.colors)} design={design} block={block} version={version} dataUrl={picture.dataUrl} aspect={picture.aspect} withPicture={withPicture} busy={busy} />}
+      {picture && <Reconvert key={JSON.stringify([block.colors, block.clean])} design={design} block={block} version={version} dataUrl={picture.dataUrl} aspect={picture.aspect} withPicture={withPicture} busy={busy} onAdded={onAdded} />}
     </Section>
   );
 }
 
-interface ReconvertProps extends Pick<Props, 'design' | 'withPicture' | 'busy'> { block: Block; version: Version; dataUrl: string; aspect: number }
+interface ReconvertProps extends Pick<ChosenProps, 'design' | 'withPicture' | 'busy' | 'onAdded'> { block: Block; version: Version; dataUrl: string; aspect: number }
 
 /** Converting a version again, with a look at the result before anything changes. */
-function Reconvert({ design, block, version, dataUrl, aspect, withPicture, busy }: ReconvertProps) {
+function Reconvert({ design, block, version, dataUrl, aspect, withPicture, busy, onAdded }: ReconvertProps) {
   const [cols, setCols] = useState(version.cols);
-  const [clean, setClean] = useState(false);
+  const [clean, setClean] = useState(block.clean ?? false);
   /** As many colours as before, for blocks that do not remember theirs. */
   const used = new Set(version.runs.flatMap((row) => row.filter((_, i) => i % 2 === 1)));
   const [sample, setSample] = useState<RgbaImage | null>(null);
@@ -151,6 +163,14 @@ function Reconvert({ design, block, version, dataUrl, aspect, withPicture, busy 
     const settled = settleColors(d.yarns, colors.picks);
     return change({ ...d, yarns: settled.yarns }, settled.colors);
   };
+  function addOwnSize() {
+    const id = newId();
+    withPicture(
+      block.pictureId!, (d, image) => withYarns(d, (next, chosen) => addVersion(next, block.id, image, cols, clean, id, chosen)), undefined,
+      `已加上「${block.name}」的自訂大小（${cols} × ${rows}）。在圖塊清單按「放上」就能使用。`,
+    );
+    onAdded(id);
+  }
   return (
     <Section id="reconvert" title="重新轉換">
       <p className="hint">用現在的密度，從原圖重做。顏色也可以重新選。</p>
@@ -162,7 +182,7 @@ function Reconvert({ design, block, version, dataUrl, aspect, withPicture, busy 
       <PictureColors colors={colors} design={design} />
       <div className="actions">
         <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => reconvert(next, version.id, image, cols, clean, chosen)), (d) => (findVersion(d.blocks, version.id)?.version.edited ? 'reconvert' : undefined))}>重新轉換這個大小</button>
-        <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => addVersion(next, block.id, image, cols, clean, newId(), chosen)))}>另外轉成自訂大小</button>
+        <button disabled={busy || !sample || rows > MAX_ROWS} onClick={addOwnSize}>另外轉成自訂大小</button>
       </div>
     </Section>
   );

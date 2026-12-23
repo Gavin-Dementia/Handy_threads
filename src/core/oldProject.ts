@@ -107,7 +107,7 @@ function toVersion(design: OldDesign, image: RgbaImage, id: string, forSize: str
 }
 
 function convertDesign(old: OldDesign, image: RgbaImage | undefined): Design {
-  const { imageDataUrl, imageAspect, mode, motif: _motif, yarns, removeIsolated: _isolated, edits, symbolStyle, ...kept } = old;
+  const { imageDataUrl, imageAspect, mode, motif: _motif, yarns, removeIsolated: clean, edits, symbolStyle, ...kept } = old;
   const design: Design = {
     ...kept, symbolStyle: convertStyle(symbolStyle), yarns: yarns.map(({ matchColor: _, ...yarn }) => yarn),
     pictures: {}, blocks: [], placements: {}, paint: {},
@@ -159,7 +159,7 @@ function convertDesign(old: OldDesign, image: RgbaImage | undefined): Design {
       if (drawnOn(layer)) versions.push(toVersion(scaled, image, `v-other-${id}`, null, id, layer, true));
     }
   }
-  const block: Block = { id: 'block-1', name: '圖案', pictureId: 'picture-1', versions };
+  const block: Block = { id: 'block-1', name: '圖案', pictureId: 'picture-1', versions, clean };
   return { ...design, blocks: [block], pictures: { 'picture-1': { dataUrl: imageDataUrl, aspect: imageAspect } } };
 }
 

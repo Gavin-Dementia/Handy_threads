@@ -51,6 +51,7 @@ function hasBlockParts({ pictures, blocks, placements, yarns, sizes }: Record<st
     && (b.pictureId === null || (isString(b.pictureId) && Object.hasOwn(pictures, b.pictureId)))
     && (b.colors === undefined || (Array.isArray(b.colors) && b.colors.length > 0 && b.colors.length <= MAX_YARN_COUNT
       && b.colors.every((c) => isObject(c) && isColor(c.color) && (c.yarnId === null || isString(c.yarnId)))))
+    && (b.clean === undefined || typeof b.clean === 'boolean')
     && Array.isArray(b.versions) && b.versions.length > 0 && b.versions.every((v) => isVersion(v, yarnCount)))) return false;
   const versionIds = blocks.flatMap((b) => b.versions.map((v: { id: unknown }) => v.id));
   // Charts of sizes and of versions are asked for by id in the same way.

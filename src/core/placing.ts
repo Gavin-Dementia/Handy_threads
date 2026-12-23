@@ -93,6 +93,17 @@ export function deleteBlock(design: Design, blockId: string): Design {
   };
 }
 
+/** Takes one size of a block out of the list and off the fabric. A block keeps at least one. */
+export function deleteVersion(design: Design, versionId: string): Design {
+  const { block } = findVersion(design.blocks, versionId)!;
+  if (block.versions.length === 1) throw new Error('Cannot delete the last version');
+  return {
+    ...design,
+    blocks: design.blocks.map((b) => (b === block ? { ...b, versions: b.versions.filter((v) => v.id !== versionId) } : b)),
+    placements: Object.fromEntries(Object.entries(design.placements).map(([size, all]) => [size, all.filter((p) => p.versionId !== versionId)])),
+  };
+}
+
 /** On all sizes together. */
 export const timesPlaced = (design: Design, versionId: string): number =>
   design.sizes.reduce((sum, { id }) => sum + placementsOf(design, id).filter((p) => p.versionId === versionId).length, 0);

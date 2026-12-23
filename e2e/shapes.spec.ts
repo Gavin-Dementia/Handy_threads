@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { chartBox, createProject, goTo, openDisplay, openProject, useTool as tool } from './helpers';
+import { at, chartBox, createBlank, createProject, goTo, openDisplay, openProject, useTool as tool } from './helpers';
 
 const total = async (page: Page) => {
   const texts = await page.getByText(/^[\d,]+ 針，約/).allTextContents();
@@ -100,6 +100,7 @@ test('places a cable from the symbol list, and it survives a reload', async ({ p
 test('deleting a yarn keeps the chosen brush colour', async ({ page }) => {
   await createProject(page);
   await goTo(page, '上色');
+  await page.getByRole('button', { name: '新增線' }).click();
   await ink(page, '用 線 C 作畫');
   await page.getByRole('button', { name: '刪除 線 B' }).click();
   await expect(page.getByRole('button', { name: '用 線 C 作畫' })).toHaveAttribute('aria-pressed', 'true');
@@ -258,4 +259,32 @@ test('Japanese style: white paper, own colours, empty means purl', async ({ page
   await goTo(page, '針法');
   await expect(page.getByLabel('符號顏色')).toHaveValue('#0000c8');
   await expect.poll(green).toBeGreaterThan(50);
+});
+
+test('stitches are copied to the other sizes after asking', async ({ page }) => {
+  await createProject(page);
+  await goTo(page, '針法');
+  const copy = page.getByRole('button', { name: '針法套用到其他尺寸' });
+  await expect(copy).toBeDisabled();
+  await page.getByRole('button', { name: /^上針（p）/ }).click();
+  await page.mouse.click(...await at(page, 40, 100, 80, 112));
+  await copy.click();
+  await expect(page.getByText('已把針法套用到其他尺寸')).toBeVisible();
+  await copy.click();
+  await page.getByRole('alertdialog', { name: '其他尺寸的針法會被取代' }).getByRole('button', { name: '套用' }).click();
+  await page.getByRole('button', { name: '尺寸 L', exact: true }).click();
+  await expect(page.getByText(/用到的針法：上針/)).toBeVisible();
+});
+
+test('says when decreases and the shape do not agree', async ({ page }) => {
+  await createBlank(page, 20, 20, '針法');
+  await page.getByRole('button', { name: /^左上二併針（k2tog）/ }).click();
+  await page.mouse.click(...await at(page, 1, 0));
+  const note = page.getByText('加減針符號和外形對不上');
+  await expect(note).toContainText('第 20 行（符號減 1 針，外形不變）');
+  await goTo(page, '外形');
+  await expect(note).toBeVisible();
+  await tool(page, '畫筆');
+  await page.mouse.click(...await at(page, 0, 0));
+  await expect(note).toHaveCount(0);
 });

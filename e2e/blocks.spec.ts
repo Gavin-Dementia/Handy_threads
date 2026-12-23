@@ -302,9 +302,9 @@ test('a second picture keeps its own colours and shares the yarns that are the s
   await expect(chosen(page).getByRole('heading', { name: '選到的：花' })).toBeVisible();
   await expect.poll(() => shades(page)).toEqual(expect.arrayContaining(['208,32,64', '32,80,208', '0,0,0']));
   await goTo(page, '上色');
-  await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(6);
-  await page.getByRole('button', { name: '上一步' }).click();
   await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(4);
+  await page.getByRole('button', { name: '上一步' }).click();
+  await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(2);
 });
 
 test('a colour can be left out or given another yarn, on import and later', async ({ page }) => {
@@ -322,12 +322,12 @@ test('a colour can be left out or given another yarn, on import and later', asyn
   await use(page, 2).selectOption({ label: '新增一條線' });
   await page.getByRole('button', { name: '重新轉換這個大小' }).click();
   await expect.poll(() => shades(page)).toContain('208,32,64');
-  await expect(use(page, 2).locator('option:checked')).toHaveText('線 E');
+  await expect(use(page, 2).locator('option:checked')).toHaveText('線 C');
   // Once more adds no second yarn of the same colour
   await page.getByRole('button', { name: '重新轉換這個大小' }).click();
   await expect(page.getByRole('button', { name: '重新轉換這個大小' })).toBeEnabled();
   await goTo(page, '上色');
-  await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(5);
+  await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(3);
 });
 
 test('says why a picture without any colour of its own cannot be seen', async ({ page }) => {
@@ -462,4 +462,70 @@ test('an old project opens as a block, and is stored anew only once something ch
   await expect.poll(() => storedFormat(page)).toBe(2);
   await page.reload();
   await expect(page.getByTestId('chart')).toBeVisible();
+});
+
+test('an old project opens without its earlier version when only that picture is broken', async ({ page }) => {
+  await page.goto('/');
+  const file = await oldFile(page);
+  const broken = { ...file, previousDesign: { ...file.design, imageDataUrl: 'data:image/png;base64,AAAA' }, previousProgress: { s: 2 } };
+  await page.getByLabel('匯入作品檔').setInputFiles({ name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(broken)) });
+  await page.getByRole('button', { name: '開啟 舊作品' }).click();
+  await expect(page.getByRole('alert')).toContainText('上一版的圖片無法讀取');
+  await page.getByRole('button', { name: '不要上一版，直接打開' }).click();
+  await expect(page.getByRole('listitem', { name: '圖塊 圖案' })).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(await storedFormat(page)).toBe(1);
+  await openProject(page);
+  await expect(page.getByRole('button', { name: '從頭開始' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '還原上一版' })).toHaveCount(0);
+});
+
+test('a size made by hand is offered at once, and can be deleted by itself', async ({ page }) => {
+  await createProject(page);
+  await list(page).getByRole('button', { name: '選取織圖上的 a' }).click();
+  await setField(page, '寬度', 20);
+  await page.getByRole('button', { name: '另外轉成自訂大小' }).click();
+  await expect(page.getByText('已加上「a」的自訂大小（20 × 28）')).toBeVisible();
+  const sizes = page.getByRole('combobox', { name: 'a 的大小' });
+  await expect(sizes.locator('option:checked')).toHaveText('自訂（20 × 28）');
+  const remove = list(page).getByRole('button', { name: '只刪除 a 的 自訂（20 × 28）' });
+  // Not on the fabric yet, so there is nothing to ask
+  await remove.click();
+  await expect(sizes.getByRole('option')).toHaveCount(3);
+  await page.getByRole('button', { name: '上一步' }).click();
+  await list(page).getByRole('button', { name: '放上 a' }).click();
+  await expect(chosen(page)).toContainText('自訂，織片上 20 針');
+  await remove.click();
+  await question(page, '這個大小還放在織片上').getByRole('button', { name: '刪除這個大小' }).click();
+  await expect(sizes.getByRole('option')).toHaveCount(3);
+  await expect(chosen(page)).toHaveCount(0);
+  await expect(list(page).getByRole('button', { name: '選取織圖上的 a' })).toBeEnabled();
+});
+
+test('the choice to remove single stitches is there again', async ({ page }) => {
+  await createBlank(page, 40, 40, '圖片');
+  await openImport(page, '花', FLOWER);
+  await page.getByLabel('清除孤立針').check();
+  await page.getByRole('button', { name: '使用這張圖' }).click();
+  await expect(chosen(page).getByLabel('清除孤立針')).toBeChecked();
+});
+
+test('one yarn is merged into another, also the background', async ({ page }) => {
+  await withBlock(page);
+  await goTo(page, '上色');
+  await page.getByRole('button', { name: '新增線' }).click();
+  await page.getByRole('button', { name: '用 線 C 作畫' }).click();
+  await click(page, 9, 9);
+  await page.getByLabel('把 線 C 合併到').selectOption('線 B');
+  await expect(page.getByText('已把「線 C」的格子全部改成「線 B」')).toBeVisible();
+  await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(2);
+  await expect(page.getByRole('group', { name: '線 線 B' })).toContainText('3 針，約');
+  // The brush goes on with the yarn that took over
+  await expect(page.getByRole('button', { name: '用 線 B 作畫' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('把 線 A 合併到').selectOption('線 B');
+  await expect(page.getByText('400 針，約')).toBeVisible();
+  await expect(page.getByLabel('把 線 B 合併到')).toHaveCount(0);
+  await page.getByRole('button', { name: '上一步' }).click();
+  await page.getByRole('button', { name: '上一步' }).click();
+  await expect(page.getByRole('group', { name: /^線 / })).toHaveCount(3);
 });

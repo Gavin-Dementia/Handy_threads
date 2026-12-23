@@ -48,6 +48,7 @@ export function PictureColors({ colors: { count, setCount, picks, setUse }, desi
         label="從圖片挑幾種線色" suffix="種" value={count} onCommit={setCount}
         validate={(v) => (Number.isInteger(v) && v <= MAX_PICTURE_COLORS ? null : `請輸入 1 到 ${MAX_PICTURE_COLORS} 的整數`)}
       />
+      {picks.length > 0 && picks.length < count && <p className="hint">圖片裡只找到 {picks.length} 種明顯不同的顏色。</p>}
       {yarns.length === 0 && picks.length > 0 && (
         <div className="found-colors" role="img" aria-label={`挑到 ${picks.length} 種顏色，第一種是底色`}>
           {picks.map(({ color }) => <i key={color.join()} style={{ background: toHex(color) }} />)}<span className="hint">第一種是底色</span>

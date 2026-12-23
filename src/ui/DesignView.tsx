@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom';
 import { findVersion, mirrorPlacement, placementAt, shownSize, topLeft } from '../core/blocks';
 import { constrain, ellipseCells, lineCells, rectCells } from '../core/cells';
 import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Clip, type Direction, type Layer } from '../core/area';
-import { buildChart, floodCells, surfaceSize, type CellPosition } from '../core/chart';
+import { buildChart, floodCells, mergeYarn, surfaceSize, type CellPosition } from '../core/chart';
 import { findClashes } from '../core/colorClash';
 import { NO_STITCH, TRANSPARENT } from '../core/grid';
-import { applyInk, clearHighlight, clearLayer, copyShapeToAll, eraseArea, startOver, toggleHighlight, type Ink } from '../core/layers';
+import { applyInk, clearHighlight, clearLayer, copyShapeToAll, copyStitchesToAll, eraseArea, startOver, toggleHighlight, type Ink } from '../core/layers';
 import {
   copyPlacement, detachPlacement, movePlacement, removePlacement, saveArea, stackPlacement, sticksOut, timesPlaced, turnShown, updatePlacement,
 } from '../core/placing';
+import { findShapingGaps } from '../core/shapingCheck';
 import { stitchById } from '../core/stitches';
 import type { Design, Placement, RgbaImage } from '../core/types';
 import { estimateYarn, findLongFloats } from '../core/yarn';
@@ -32,6 +33,7 @@ import { ImageImport } from './ImageImport';
 import { LAYERS, TOOLS, type Mode, type Tool, type Workspace } from './modes';
 import { PrintView } from './PrintView';
 import { Section } from './Section';
+import { shapingGapText } from './shapingGapText';
 import type { Sidebars } from './sidebars';
 import { StitchIcon, StitchPicker } from './StitchPicker';
 import { SymbolPanel } from './SymbolPanel';
@@ -65,6 +67,8 @@ const QUESTIONS: Record<Question, { title: string; text: string; yes: string }> 
   cut: { title: '會切掉畫過的部分', text: '改小後，上方或左邊有畫過的部分會被切掉。目前的版本會保留，之後可以還原。', yes: '切掉' },
   reconvert: { title: '手動修改會被蓋掉', text: '這個圖塊修改過。重新轉換會照原圖重做，修改的格子會被蓋掉。目前的版本會保留，之後可以還原。', yes: '重新轉換' },
   layout: { title: '其他尺寸的圖塊會被取代', text: '其他尺寸已經有圖塊。套用後會換成這個尺寸的排法，按「上一步」可以回到現在。', yes: '套用' },
+  stitches: { title: '其他尺寸的針法會被取代', text: '其他尺寸已經有針法符號。套用後會換成這個尺寸的針法，按「上一步」可以回到現在。', yes: '套用' },
+  deleteVersion: { title: '這個大小還放在織片上', text: '刪除後，每個尺寸上用這個大小的圖塊都會消失，其他大小不變。按「上一步」可以拿回來。', yes: '刪除這個大小' },
   deleteBlock: { title: '圖塊還放在織片上', text: '刪除後，每個尺寸上的這個圖塊都會消失，按「上一步」可以拿回來。', yes: '刪除圖塊' },
   restart: { title: '從頭開始', text: '每個尺寸的織片都會清空：放上的圖塊、畫的顏色、針法、外形和高亮。圖塊清單、線色、尺寸、密度和編織進度會留下。目前的版本會保留，之後可以還原。', yes: '全部清空' },
 };
@@ -162,7 +166,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
     shownHere.current = true;
     return () => { shownHere.current = false; };
   }, []);
-  async function withPicture(pictureId: string, change: (design: Design, image: RgbaImage) => Design, ask?: (design: Design) => Question | undefined) {
+  async function withPicture(pictureId: string, change: (design: Design, image: RgbaImage) => Design, ask?: (design: Design) => Question | undefined, said?: string) {
     setUnreadable(false);
     setReading(true);
     const image = await loadImage(design.pictures[pictureId].dataUrl).catch(() => null);
@@ -171,7 +175,11 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
     const now = latest.current;
     if (!image) setUnreadable(true);
     // The block may have been deleted or undone in the meantime.
-    else if (now.pictures[pictureId]) apply(change(now, image), ask?.(now));
+    else if (now.pictures[pictureId]) {
+      const next = change(now, image);
+      apply(next, ask?.(now));
+      if (said) setDone({ text: said, design: next });
+    }
   }
   /** The next touch should move the block that was just put there. */
   function chooseBlock(id: string) {
@@ -390,6 +398,19 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
     setArea(null);
     setDone({ text: `已存成「${next.blocks.at(-1)!.name}」。在圖塊清單按「放上」就能使用。`, design: next });
   }
+  function merge(from: number, into: number) {
+    const next = mergeYarn(design, from, into);
+    const [old, other] = [design.yarns[from], design.yarns[into]];
+    if (yarnId === old.id) setYarnId(other.id);
+    apply(next);
+    setDone({ text: `已把「${old.name}」的格子全部改成「${other.name}」，包括其他尺寸和圖塊。按「上一步」可以拿回來。`, design: next });
+  }
+  const isStitched = (id: string) => Object.keys(design.stitches[id]?.marks ?? {}).length > 0;
+  function copyStitches() {
+    const { design: next, left } = copyStitchesToAll(design, sizeId);
+    apply(next, design.sizes.some((s) => s.id !== sizeId && isStitched(s.id)) ? 'stitches' : undefined);
+    setDone({ text: `已把針法套用到其他尺寸。${left > 0 ? `有 ${left.toLocaleString('zh-TW')} 個符號超出較小的織片，沒有放上去。` : ''}`, design: next });
+  }
   function clearDrawn() {
     const next = clearLayer(design, sizeId, mode);
     setArea(null);
@@ -397,6 +418,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
     apply(next);
     setDone({ text: `已清除尺寸 ${size.name} 的${DRAWN_HERE[mode]}。按「上一步」可以拿回來。`, design: next });
   }
+  const shapingGaps = useMemo(() => findShapingGaps(fabric), [fabric]);
   const usedStitches = [...new Set(fabric.stitches.map((s) => s.id))].map((id) => stitchById(id)!);
   const chosenStitch = stitchId === null ? null : stitchById(stitchId)!;
   const shaped = Object.keys(design.shapes[sizeId]?.marks ?? {}).length > 0;
@@ -439,7 +461,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
         </div>
         <DisplayMenu view={view} onView={onView} yarns={design.symbolStyle.yarns} onYarns={(yarns) => apply({ ...design, symbolStyle: { ...design.symbolStyle, yarns } })}
           outline={design.outline} onOutline={(outline) => apply({ ...design, outline })}>
-          <label className="check"><input type="checkbox" disabled={view === 'actual'} checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
+          <label className="check"><input type="checkbox" disabled={view === 'actual' || (view === 'symbol' && design.symbolStyle.yarns === 'hide')} checked={symbols} onChange={(e) => setSymbols(e.target.checked)} />線色符號</label>
           {floats.length > 0 && (
             <label className="check"><input type="checkbox" checked={showFloats} onChange={(e) => setShowFloats(e.target.checked)} />標出渡線</label>
           )}
@@ -620,13 +642,19 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
                 <p className="hint">灰白格是透明的，看得到下面的圖塊或底色。用「透明」可以把格子擦掉。只想改織片上的一處時，按「完成」，再到「上色」畫。</p>
               </Section>
             )}
-            {mode === 'color' && <YarnPanel design={design} grid={fabric.grid} sizeName={size.name} otherShortages={otherShortages} onChange={apply} />}
+            {mode === 'color' && <YarnPanel design={design} grid={fabric.grid} sizeName={size.name} otherShortages={otherShortages} onChange={apply} onMerge={merge} />}
             {mode === 'stitch' && (
               <>
                 <StitchPicker
                   set={design.symbolSet} blank={design.blank} onSet={(symbolSet) => apply({ ...design, symbolSet })}
                   selected={stitchId} onPick={chooseStitch} onClear={() => chooseStitch(null)}
                 />
+                {design.sizes.length > 1 && (
+                  <Section id="copy-stitches" label="其他尺寸的針法" title="其他尺寸">
+                    <div className="actions"><button disabled={!isStitched(sizeId)} onClick={copyStitches}>針法套用到其他尺寸</button></div>
+                    <p className="hint">針數和行數不縮放，左右對齊織片中間，上下從第 1 行算起。</p>
+                  </Section>
+                )}
                 <SymbolPanel design={design} used={usedStitches} onChange={apply} onPick={chooseStitch} />
                 <SymbolStyleBar design={design} onChange={apply} />
               </>
@@ -645,6 +673,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
             {mode === 'color' && floats.length > 0 && (
               <p className="warning">有 {floats.length.toLocaleString('zh-TW')} 處渡線超過 {design.maxFloatCm} cm。在「顯示」勾選「標出渡線」可看位置；可以改用嵌花，或在中間補幾針。</p>
             )}
+            {(mode === 'stitch' || mode === 'shape') && shapingGaps.length > 0 && <p className="warning">{shapingGapText(shapingGaps)}</p>}
             {design.outline === 'picked' && !editing && !fabric.highlight && (
               <p className="hint">還沒有選要描邊的部分。在「上色」或「針法」用「高亮」點一個色塊，或用「選取」框一塊再按「高亮這塊」。</p>
             )}

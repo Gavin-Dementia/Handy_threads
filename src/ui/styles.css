@@ -83,6 +83,8 @@ input[aria-invalid=true] { border-color: var(--alert); }
 
 fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; padding: 10px 0 0; }
 .size-actions { display: flex; justify-content: space-between; align-items: center; }
+.size-actions { gap: 8px; }
+.size-actions select { width: auto; margin-left: auto; }
 .yarn-head { display: grid; grid-template-columns: 44px 1fr 72px; gap: 8px; align-items: end; }
 .yarn-head > input { margin-bottom: 8px; }
 /* One of several: a groove with the chosen one raised. */
@@ -264,6 +266,7 @@ summary { cursor: pointer; padding: 10px 0; font-weight: 700; }
 .blocks .block-pick { grid-row: 1 / span 2; width: 56px; height: 56px; padding: 0; }
 .blocks .block-name { grid-row: 1; overflow-wrap: anywhere; }
 .blocks select { grid-area: 2 / 2 / auto / -1; }
+.blocks .block-version { grid-area: 3 / 2 / auto / -1; justify-self: end; }
 .blocks .warning { grid-column: 1 / -1; }
 .picture-colors { list-style: none; padding: 0; margin: 0 0 8px; }
 .picture-colors li { display: grid; grid-template-columns: 26px auto 26px minmax(0, 1fr); gap: 8px; align-items: center; margin: 4px 0; }
