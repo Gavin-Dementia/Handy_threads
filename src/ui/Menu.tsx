@@ -36,6 +36,8 @@ export function Menu({ button, label, closed = false, className = '', children }
       if (root.current!.contains(e.target as Node)) return;
       // Fields take over what was typed when they are left, which they must be before they disappear.
       if (panel.current!.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      // Tells the chart that this press only closes the menu. The other buttons still scroll it.
+      if (e.button === 0 && (e.target as Element).closest('.chart-scroll')) e.preventDefault();
       setOpen(false);
     };
     const key = (e: KeyboardEvent) => {

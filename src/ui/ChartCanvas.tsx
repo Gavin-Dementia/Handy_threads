@@ -296,6 +296,8 @@ export function ChartCanvas({ grid, design, view, symbols, zoom, onZoom, fit = '
       painting.current = false;
       return;
     }
+    // The press closed a menu. It still counts as a finger above, so a second one does not paint either.
+    if (e.defaultPrevented) return;
     const at = locate(e);
     if (at) {
       painting.current = true;

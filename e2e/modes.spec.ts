@@ -235,3 +235,21 @@ test('clearing takes away what this mode drew on this size; starting over emptie
   await page.getByRole('button', { name: '還原上一版' }).click();
   await expect(page.getByText('用到的針法：上針')).toBeVisible();
 });
+
+test('a press on the chart that closes a menu does not paint', async ({ page }) => {
+  await createBlank(page);
+  await useTool(page, '畫筆');
+  const undo = page.getByRole('button', { name: '上一步' });
+  const menu = await openDisplay(page);
+  // Far from the menu, which covers part of the chart.
+  const [x, y] = await at(page, 10, 17);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y, { steps: 4 });
+  await page.mouse.up();
+  await expect(menu).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+
+  await page.mouse.click(x, y);
+  await expect(undo).toBeEnabled();
+});

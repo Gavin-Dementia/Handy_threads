@@ -8,8 +8,6 @@
 
 ## 要在家裡的電腦或實機上做
 
-- [ ] 把 `main` 推上 GitHub。遠端目前只有 `feature/v1`。
-- [ ] 決定何時把 `feature/v1` 併入 `main`。
 - [ ] 用真的手機試一遍，項目見 [issue.md](issue.md) 的「還沒驗證」。
 
 ## 可以改進
