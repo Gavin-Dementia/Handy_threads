@@ -3,7 +3,8 @@ import { addPicture, type ColorUse, type ConvertOptions } from '../core/convert'
 import { gridSize } from '../core/gauge';
 import { extractPalette, isCutOut } from '../core/palette';
 import { placeVersion, updatePlacement } from '../core/placing';
-import type { Design, Gauge, Picture, PictureColor, Project, Rgb, RgbaImage, Size, Yarn } from '../core/types';
+import { CRAFTS } from '../core/craft';
+import type { Craft, Design, Gauge, Picture, PictureColor, Project, Rgb, RgbaImage, Size, Yarn } from '../core/types';
 import { newId } from '../platform/id';
 
 const MAX_SIDE = 2000;
@@ -93,7 +94,7 @@ const LIGHT: Rgb = [245, 240, 230];
 export const colorsFromImage = (image: RgbaImage, count: number) =>
   settleColors(groundFor(image), extractPalette(image, count).map((color) => ({ color, use: 'new' })));
 
-type Start = Pick<Design, 'source' | 'gauge' | 'sizes' | 'yarns'>;
+type Start = Pick<Design, 'source' | 'gauge' | 'sizes' | 'yarns' | 'craft'>;
 
 const startProject = (name: string, start: Start): Project => ({
   formatVersion: 2,
@@ -133,7 +134,6 @@ export interface ImportChoice extends Omit<ConvertOptions, 'colors'> {
 export const roomyWidth = (size: { widthCm: number; heightCm: number }, aspect: number): number =>
   Math.round(Math.min(size.widthCm * 0.6, (size.heightCm * 0.7) / aspect) * 10) / 10;
 
-export const FIRST_GAUGE: Gauge = { stitchesPer10cm: 20, rowsPer10cm: 28 };
 export const FIRST_SIZE = { name: 'S', widthCm: 40, heightCm: 40 };
 export type Fabric = Pick<Size, 'widthCm' | 'heightCm'>;
 /** The larger sizes keep their relation to the first one. */
@@ -145,11 +145,11 @@ const FROM_TOP = 0.2;
 const pictureOf = (dataUrl: string, image: RgbaImage): Picture => ({ dataUrl, aspect: image.height / image.width });
 
 /** The picture is placed on every size, a little below the upper edge. */
-export function newProject(name: string, blockName: string, dataUrl: string, image: RgbaImage, choice: ImportChoice, fabric: Fabric = FIRST_SIZE): Project {
+export function newProject(name: string, blockName: string, dataUrl: string, image: RgbaImage, choice: ImportChoice, fabric: Fabric = FIRST_SIZE, craft: Craft = 'knit'): Project {
   const sizes = firstSizes(fabric).map((size) => ({ ...size, id: newId() }));
   const { yarns, colors } = settleColors(choice.ground, choice.picks);
   const project = startProject(name, {
-    source: 'image', gauge: FIRST_GAUGE, sizes, yarns,
+    source: 'image', craft, gauge: CRAFTS[craft].firstGauge, sizes, yarns,
   });
   let { design, block } = addPicture(project.design, image, pictureOf(dataUrl, image), blockName, sizes[0].id, { ...choice, colors }, newId);
   for (const [i, size] of sizes.entries()) {
@@ -178,7 +178,7 @@ export function importPicture(design: Design, sizeId: string, blockName: string,
 }
 
 /** A chart to draw from scratch, with one size and one light yarn. */
-export function newBlankProject(name: string, cols: number, rows: number, gauge: Gauge): Project {
+export function newBlankProject(name: string, cols: number, rows: number, gauge: Gauge, craft: Craft = 'knit'): Project {
   const size = { id: newId(), name: '1', widthCm: (cols * 10) / gauge.stitchesPer10cm, heightCm: (rows * 10) / gauge.rowsPer10cm };
-  return startProject(name, { source: 'blank', gauge, sizes: [size], yarns: newYarns([LIGHT]) });
+  return startProject(name, { source: 'blank', craft, gauge, sizes: [size], yarns: newYarns([LIGHT]) });
 }

@@ -1,4 +1,5 @@
 import { removeYarn } from '../core/chart';
+import { traitsOf } from '../core/craft';
 import type { Design, Grid, Yarn } from '../core/types';
 import { estimateYarn } from '../core/yarn';
 import { t } from './language';
@@ -25,6 +26,7 @@ const metres = (m: number) => (m < 10 ? m.toFixed(1) : Math.ceil(m).toLocaleStri
 
 export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChange, onMerge }: Props) {
   const { yarns } = design;
+  const { hasFloats, yarnFactor } = traitsOf(design);
   const estimates = estimateYarn(grid, design);
   const patch = (index: number, change: Partial<Yarn>) =>
     onChange({ ...design, yarns: yarns.map((y, i) => (i === index ? { ...y, ...change } : y)) });
@@ -87,18 +89,18 @@ export function YarnPanel({ design, grid, sizeName, otherShortages = [], onChang
         </p>
       </Section>
 
-      <Section id="technique" label="配色方式設定" title="配色方式">
-        <div role="group" aria-label="配色方式" className="segmented">
+      <Section id="technique" label={hasFloats ? '配色方式設定' : '用線設定'} title={hasFloats ? '配色方式' : '每針用線'}>
+        {hasFloats && <div role="group" aria-label="配色方式" className="segmented">
           <button aria-pressed={design.technique === 'stranded'} onClick={() => onChange({ ...design, technique: 'stranded' })}>渡線</button>
           <button aria-pressed={design.technique === 'intarsia'} onClick={() => onChange({ ...design, technique: 'intarsia' })}>嵌花</button>
-        </div>
+        </div>}
         <div className="fields">
-          {design.technique === 'stranded' && (
+          {hasFloats && design.technique === 'stranded' && (
             <NumberField label="渡線上限" suffix="cm" value={design.maxFloatCm} onCommit={(v) => onChange({ ...design, maxFloatCm: v })} />
           )}
           <NumberField label="每針用線（實測）" suffix="cm" value={design.stitchLengthCm} onCommit={(v) => onChange({ ...design, stitchLengthCm: v })} onClear={() => onChange({ ...design, stitchLengthCm: null })} />
         </div>
-        <p className="hint">拆下樣片的一行，量線長再除以針數，就是每針用線。沒填時以針寬的 3 倍粗估。用量已含 10% 備用。</p>
+        <p className="hint">拆下樣片的一行，量線長再除以針數，就是每針用線。沒填時以針寬的 {yarnFactor} 倍粗估。用量已含 10% 備用。</p>
       </Section>
     </>
   );

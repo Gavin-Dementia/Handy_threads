@@ -13,6 +13,24 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 
 `src/architecture.test.ts` 會檢查這些規則。
 
+## 新增設計功能的原則
+
+每個設計功能在動手前都要回答下面兩題，答案寫進那個功能的設計文件（`docs/superpowers/specs/`）。
+
+**1. 要不要做成映射？** 映射是一張對照表：一邊是固定的代號，另一邊是各種呈現或寫法。
+
+- 同一件事有兩種以上的寫法、畫法或名稱時，要做。作品只存代號，換一種寫法只換對照表，不改作品。
+- 只有一種寫法，或需要計算才能得出結果時，不做，並寫下原因。
+- 對照表裡沒有的項目要有明確的處理方式，例如沿用別套並標明，不能默默略過。
+- 現有的例子：針法代號對應三套符號（`symbolSets.ts`）、五種文字寫法（`notations.ts`）、棒針和鉤針的差別（`craft.ts`）、圖片的顏色對應線（`Block.colors`）、文字對應語言（`language.ts`）。
+
+**2. 能不能是單獨的模組？** 預設是可以，做不到時寫下原因。
+
+- 計算放在 `src/core/` 自己的檔案，畫面放在 `src/ui/` 自己的檔案。
+- 對照表只放資料，和使用它的程式分開。
+- 其他部分只透過它公開的函式和型別使用它，不讀它的內部資料。
+- 能單獨測試。拿掉它時，只需要改接上它的地方。
+
 ## 織圖怎麼算出來
 
 圖片只在匯入或重新轉換時用到（`convert.ts`、`rasterize.ts`），轉成的格子存在圖塊裡。織圖本身不存，每次依序疊上去：
@@ -20,8 +38,8 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 1. 底色。
 2. `placements`：由下到上放上圖塊。每個擺放記錄用哪個版本、位置、鏡像和旋轉（`blocks.ts` 的 `stackBlocks`）。
 3. `paint`：直接畫在織片上的顏色。
-4. `shapes`：沒有針的格子，在格子資料裡是 255。圖塊的透明格是 254。
-5. `stitches`：針法符號。碰到沒有針的格子就不顯示。
+4. `shapes`：圖塊的缺針，再加上織片自己的（`blockParts.ts`）。沒有針的格子在格子資料裡是 255。圖塊的透明格是 254。
+5. `stitches`：針法符號。圖塊的由下到上，最後是織片自己的，後面的取代前面的。碰到沒有針的格子就不顯示。
 6. `highlights`：要描邊的格子。
 
 這些都在 `chart.ts` 的 `buildChart`。給它圖塊版本的 id 而不是尺寸的 id，就會得到那個圖塊本身，所以編輯圖塊和編輯織片用同一套工具。
@@ -32,7 +50,8 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 
 - `pictures`：原圖。`blocks`：圖塊，每個圖塊有幾個版本（一個尺寸一個，加上自訂大小），格子用「顏色、連續幾格」的方式壓縮。
 - `placements`：每個尺寸放了哪些圖塊。位置從右下角算起，單位是針和行。
-- `paint`、`shapes`、`stitches`、`highlights`：每個尺寸一份，座標以織片左上角為原點；麻花只記最左邊那格。織片大小改變時，由 `resize.ts` 一起平移，只丟掉被切掉的部分。
+- `paint`、`shapes`、`stitches`、`highlights`：每個尺寸一份，座標以織片左上角為原點；麻花只記最左邊那格。圖塊的針法和外形也放在 `stitches`、`shapes`，鍵是版本的 id。`shapes` 的 0 表示蓋過圖塊的缺針。織片大小改變時，由 `resize.ts` 一起平移，只丟掉被切掉的部分。
+- `craft`：棒針或鉤針，沒有這一欄就是棒針。
 - 第 0 列在最上面，但顯示給使用者的第 1 行在最下面。
 - 作品檔是含圖片的單一 JSON。匯入時由 `projectFile.ts` 檢查。
 - 目前是第 2 版格式。第 1 版的作品在打開時由 `oldProject.ts` 轉換，外觀每一格都不變；有修改才會存成新格式。圖片無法讀取時不打開，也不覆蓋。
@@ -47,6 +66,13 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `core/placing.ts` | 擺放、移動、上下層、另存、套用排法 |
 | `core/resize.ts` | 改尺寸和密度，並檢查會不會切掉內容 |
 | `core/checks.ts`、`core/projectFile.ts`、`core/oldProject.ts` | 檢查作品檔、轉換舊作品 |
+| `core/blockParts.ts` | 圖塊帶來的針法和外形 |
+| `core/craft.ts`、`core/crochet.ts` | 棒針和鉤針的差別；鉤針的針法和圖形 |
+| `core/stitchLoops.ts` | 每種針法用掉幾針、做出幾針 |
+| `core/wrongSide.ts` | 反面行要織的針 |
+| `core/notations.ts` | 五種文字寫法的名稱、句型和縮寫 |
+| `core/writePattern.ts`、`core/readPattern.ts` | 織圖寫成文字、文字讀成織圖，兩者互不引用 |
+| `core/patternBlock.ts` | 把讀到的織圖做成圖塊 |
 | `core/colorClash.ts` | 找出針法和換色互相影響的地方 |
 | `core/shapingCheck.ts` | 找出加減針符號和外形針數對不上的行 |
 | `core/layers.ts` | 畫上顏色、外形、針法和高亮 |
@@ -71,6 +97,7 @@ TypeScript、React、Vite。織圖用 Canvas 繪製，圖片全程在裝置上�
 | `ui/language.ts` | 語言轉換的預留，見 [todo.md](todo.md) |
 | `ui/NewProject.tsx`、`ui/BlankForm.tsx` | 選擇從圖片或空白織圖開始 |
 | `ui/KnitPage.tsx` | 照著織 |
+| `ui/TextPage.tsx`、`ui/patternProblemText.ts` | 文字織法，以及讀不懂時的說明 |
 | `ui/editorState.ts` | 上一步、下一步和確認 |
 | `ui/useAutosave.ts` | 自動儲存，並避免兩個分頁互相覆蓋 |
 

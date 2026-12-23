@@ -1,7 +1,7 @@
+import { traitsOf } from './craft';
 import { NO_STITCH } from './grid';
 import type { Design, Grid } from './types';
 
-const ROUGH_STITCH_FACTOR = 3;
 const SPARE = 1.1;
 
 export interface YarnEstimate {
@@ -37,19 +37,21 @@ function* floats(grid: Grid): Generator<Float> {
   }
 }
 
+/** Crocheted over, or left hanging in intarsia, yarn does not float behind the fabric. */
+const carriesYarn = (design: Design) => design.technique === 'stranded' && traitsOf(design).hasFloats;
 const floatCm = (f: Float, design: Design) => (f.endCol - f.startCol + 1) * stitchWidthCm(design);
 
 export function findLongFloats(grid: Grid, design: Design): Float[] {
-  if (design.technique === 'intarsia') return [];
+  if (!carriesYarn(design)) return [];
   return [...floats(grid)].filter((f) => floatCm(f, design) > design.maxFloatCm + 1e-9);
 }
 
 export function estimateYarn(grid: Grid, design: Design): YarnEstimate[] {
-  const perStitch = design.stitchLengthCm ?? stitchWidthCm(design) * ROUGH_STITCH_FACTOR;
+  const perStitch = design.stitchLengthCm ?? stitchWidthCm(design) * traitsOf(design).yarnFactor;
   const stitches = design.yarns.map(() => 0);
   const carriedCm = design.yarns.map(() => 0);
   for (const c of grid.cells) if (c !== NO_STITCH) stitches[c]++;
-  if (design.technique === 'stranded') {
+  if (carriesYarn(design)) {
     for (const f of floats(grid)) carriedCm[f.yarnIndex] += floatCm(f, design);
   }
   return design.yarns

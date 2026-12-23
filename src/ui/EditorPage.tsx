@@ -4,8 +4,10 @@ import type { Platform } from '../platform/types';
 import { DesignView } from './DesignView';
 import { downloadProject } from './download';
 import { editorReducer, initialState } from './editorState';
+import { Icon } from './icons';
 import { KnitPage } from './KnitPage';
 import { t } from './language';
+import { EMPTY_DRAFT, TextPage } from './TextPage';
 import { usePhone } from './usePhone';
 import { useSidebars } from './sidebars';
 import { useAutosave } from './useAutosave';
@@ -26,7 +28,7 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   const { project } = state;
   const { status } = useAutosave(project, platform.store);
   const [chosenSize, setSizeId] = useState(project.design.sizes[0].id);
-  const [chosenPage, setPage] = useState<Mode | 'knit'>(initial.design.source === 'blank' ? 'stitch' : 'picture');
+  const [chosenPage, setPage] = useState<Mode | 'text' | 'knit'>(initial.design.source === 'blank' ? 'stitch' : 'picture');
   const phone = usePhone();
   const page = phone ? 'knit' : chosenPage;
   // Kept here, so that a look at the knitting view does not reset them.
@@ -35,7 +37,8 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   const [bars, toggleBar] = useSidebars();
   /** Where the menus of the design view go. */
   const [menus, setMenus] = useState<HTMLElement | null>(null);
-  const designing = page !== 'knit';
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
+  const designing = page !== 'knit' && page !== 'text';
   useEffect(() => {
     if (!designing) return;
     // The same keys as in VS Code
@@ -54,12 +57,13 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
   const tabs = (
     <div className="segmented pages" role="group" aria-label="模式">
       {MODES.map(([id, label]) => <button key={id} aria-pressed={page === id} onClick={() => setPage(id)}>{t(label)}</button>)}
+      <button aria-pressed={page === 'text'} onClick={() => setPage('text')}>{t('文字織法')}</button>
       <button aria-pressed={page === 'knit'} onClick={() => setPage('knit')}>{t('照著織')}</button>
     </div>
   );
 
   return (
-    <div className={`editor on-${page === 'knit' ? 'knit' : 'design'}`}>
+    <div className={`editor on-${designing ? 'design' : page}`}>
       <header className="top">
         <a href="#">← 作品</a>
         <h1>{project.name}</h1>
@@ -88,6 +92,20 @@ export function EditorPage({ initial, platform }: { initial: Project; platform: 
         <>
           {!phone && <div className="toolbar mode-bar">{tabs}</div>}
           <KnitPage project={project} dispatch={dispatch} sizeId={sizeId} onSize={setSizeId} centred={centred} onCentred={setCentred} />
+        </>
+      ) : page === 'text' ? (
+        <>
+          <div className="toolbar mode-bar">
+            {tabs}
+            <div className="labelled">
+              <button disabled={state.past.length === 0} onClick={() => dispatch({ type: 'undo' })}><Icon name="undo" />上一步</button>
+              <button disabled={state.future.length === 0} onClick={() => dispatch({ type: 'redo' })}><Icon name="redo" />下一步</button>
+            </div>
+          </div>
+          <TextPage
+            design={project.design} sizeId={sizeId} onSize={setSizeId} draft={draft} onDraft={setDraft}
+            onChange={(design) => dispatch({ type: 'applyDesign', design })} onLook={() => setPage('picture')}
+          />
         </>
       ) : (
         <DesignView

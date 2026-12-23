@@ -2,6 +2,7 @@
 // Source: Craft Yarn Council of America's www.YarnStandards.com. See THIRD_PARTY_NOTICES.md.
 // Chinese names and hints were written for this project.
 
+import { CROCHET } from './crochet';
 import { RUSSIAN_STITCHES } from './russian';
 
 export type StitchGroup = 'basic' | 'decrease' | 'increase' | 'cable';
@@ -16,6 +17,7 @@ export interface Stitch {
   paths: StitchPath[];
 }
 
+/** For knitting. */
 export const STITCHES: Stitch[] = [
   {
     id: 'knit', name: '下針', abbr: 'k', group: 'basic', width: 1,
@@ -346,6 +348,7 @@ export const STITCHES: Stitch[] = [
   ...RUSSIAN_STITCHES,
 ];
 
-const BY_ID = new Map(STITCHES.map((s) => [s.id, s]));
+/** Of every craft. */
+const BY_ID = new Map([...STITCHES, ...CROCHET].map((s) => [s.id, s]));
 export const stitchById = (id: string): Stitch | undefined => BY_ID.get(id);
 export const WIDEST_STITCH = Math.max(...STITCHES.map((s) => s.width));

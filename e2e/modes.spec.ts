@@ -31,7 +31,7 @@ test('a blank chart has the same modes and opens where stitches are drawn', asyn
   await page.goto('/#new');
   await page.getByRole('button', { name: '空白織圖' }).click();
   await page.getByRole('button', { name: '開始畫' }).click();
-  await expect(page.getByRole('group', { name: '模式' }).getByRole('button')).toHaveText(['圖片', '上色', '針法', '外形', '照著織']);
+  await expect(page.getByRole('group', { name: '模式' }).getByRole('button')).toHaveText(['圖片', '上色', '針法', '外形', '文字織法', '照著織']);
   await expect(page.getByRole('button', { name: '針法', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 

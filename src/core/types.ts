@@ -1,5 +1,6 @@
 import type { SymbolSet } from './symbolSets';
 
+export type Craft = 'knit' | 'crochet';
 export interface Gauge { stitchesPer10cm: number; rowsPer10cm: number }
 export interface Size { id: string; name: string; widthCm: number; heightCm: number }
 /** cells 以列為主，row 0 在最上方；值是 yarns 的索引 */
@@ -43,6 +44,7 @@ export interface SizeLayer<T> { cols: number; rows: number; marks: Record<string
 /** 「符號」畫面。yarns：線色隱藏、只留換色的邊界、淡化；paper 用在前兩種；ink 為 null 表示自動 */
 export interface SymbolStyle { yarns: 'hide' | 'edges' | 'pale'; paper: Rgb; ink: Rgb | null; glow: Rgb }
 export interface Design extends BlockParts {
+  craft?: Craft;                                       // 沒有時是棒針
   source: 'image' | 'blank';                           // blank：從空白開始，尺寸以針數和行數為準
   gauge: Gauge; sizes: Size[];
   yarns: Yarn[]; backgroundIndex: number;
@@ -50,8 +52,8 @@ export interface Design extends BlockParts {
   stitchLengthCm: number | null;                       // null 表示粗估
   construction: 'flat' | 'round';
   paint: Record<string, SizeLayer<number>>;            // size.id → 「上色」畫的線，蓋在所有圖塊上面
-  shapes: Record<string, SizeLayer<1>>;                // size.id → 沒有針的格子
-  stitches: Record<string, SizeLayer<string>>;         // size.id → 針法符號；麻花只記最左格
+  shapes: Record<string, SizeLayer<0 | 1>>;            // size.id 或 version.id → 1 是沒有針，0 是蓋過圖塊的缺針
+  stitches: Record<string, SizeLayer<string>>;         // size.id 或 version.id → 針法符號；麻花只記最左格
   symbolSet: SymbolSet;                                // 針法符號的畫法
   outline: 'off' | 'similar' | 'picked';               // 描邊：關、相近顏色、選的部分
   highlights: Record<string, SizeLayer<1>>;            // size.id → 要描邊的格子

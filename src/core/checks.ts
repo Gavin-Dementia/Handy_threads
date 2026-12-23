@@ -41,7 +41,8 @@ export function hasCommonParts(value: Record<string, unknown>): boolean {
     (value.blank === 'knit' || value.blank === 'purl') &&
     ['off', 'similar', 'picked'].includes(value.outline as string) &&
     isLayers(value.highlights, (v) => v === 1) &&
-    isLayers(value.shapes, (v) => v === 1) &&
+    isLayers(value.shapes, (v) => v === 1 || v === 0) &&
+    (value.craft === undefined || value.craft === 'knit' || value.craft === 'crochet') &&
     isLayers(value.stitches, (v) => isString(v) && stitchById(v) !== undefined)
   );
 }

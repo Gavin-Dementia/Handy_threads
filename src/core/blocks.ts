@@ -71,7 +71,7 @@ export function topLeft(placement: Placement, version: Version, fabric: Extent):
 }
 
 /** For every shown column and row: which part of the version's cell index it contributes. */
-function sourceMaps(placement: Placement, version: Version) {
+export function sourceMaps(placement: Placement, version: Version) {
   const shown = shownSize(placement, version);
   const { mirrored, turns } = placement;
   const along = (length: number, source: number, backwards: boolean, step: number) =>
@@ -145,15 +145,19 @@ export function stackBlocks(blocks: Block[], placements: Placement[], cols: numb
   return cells;
 }
 
-/** The topmost block with a colour at this position. */
-export function placementAt(blocks: Block[], placements: Placement[], cols: number, rows: number, at: CellPosition): Placement | null {
+/** The topmost block with a colour, or anything else that `isMarked` knows of, at this position. */
+export function placementAt(
+  blocks: Block[], placements: Placement[], cols: number, rows: number, at: CellPosition,
+  isMarked: (versionId: string, cell: number) => boolean = () => false,
+): Placement | null {
   return placements.findLast((placement) => {
     const version = findVersion(blocks, placement.versionId)?.version;
     if (!version) return false;
     const shown = shownSize(placement, version);
     const corner = topLeft(placement, version, { cols, rows });
     const [col, row] = [at.col - corner.col, at.row - corner.row];
-    return col >= 0 && col < shown.cols && row >= 0 && row < shown.rows
-      && versionGrid(version).cells[sourceCell(placement, version, col, row)] !== TRANSPARENT;
+    if (col < 0 || col >= shown.cols || row < 0 || row >= shown.rows) return false;
+    const cell = sourceCell(placement, version, col, row);
+    return versionGrid(version).cells[cell] !== TRANSPARENT || isMarked(version.id, cell);
   }) ?? null;
 }

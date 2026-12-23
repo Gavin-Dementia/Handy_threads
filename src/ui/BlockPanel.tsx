@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { hasPart } from '../core/blockParts';
 import { findVersion, shownSize, topLeft } from '../core/blocks';
 import { surfaceSize } from '../core/chart';
 import { addVersion, canRecolor, isEmpty, reconvert, recolor, rowsForCols } from '../core/convert';
@@ -83,7 +84,7 @@ export function BlockPanel({ design, sizeId, chosen, onChoose, onChange, onImpor
                 )}
                 <button aria-label={`放上 ${block.name}`} onClick={() => place(block)}>放上</button>
                 <button aria-label={`刪除圖塊 ${block.name}`} onClick={() => onChange(deleteBlock(design, block.id), count(block) > 0 ? 'deleteBlock' : undefined)}>刪除</button>
-                {isEmpty(version) && <p className="warning">這個圖塊的顏色全是底色或透明，所以看不到。點選圖塊，在「重新轉換」替它的顏色選線。</p>}
+                {isEmpty(version) && !hasPart(design, version.id, 'stitches') && !hasPart(design, version.id, 'shapes') && <p className="warning">這個圖塊的顏色全是底色或透明，所以看不到。點選圖塊，在「重新轉換」替它的顏色選線。</p>}
               </li>
             );
           })}
@@ -181,7 +182,7 @@ function Reconvert({ design, block, version, dataUrl, aspect, withPicture, busy,
       {sample && colors.picks.length > 0 && <PicturePreview image={sample} picks={colors.picks} design={design} counts={{ cols, rows: Math.min(rows, MAX_ROWS) }} clean={clean} />}
       <PictureColors colors={colors} design={design} />
       <div className="actions">
-        <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => reconvert(next, version.id, image, cols, clean, chosen)), (d) => (findVersion(d.blocks, version.id)?.version.edited ? 'reconvert' : undefined))}>重新轉換這個大小</button>
+        <button disabled={busy || !sample || rows > MAX_ROWS} onClick={() => withPicture(block.pictureId!, (d, image) => withYarns(d, (next, chosen) => reconvert(next, version.id, image, cols, clean, chosen)), (d) => (findVersion(d.blocks, version.id)?.version.edited || hasPart(d, version.id, 'stitches') || hasPart(d, version.id, 'shapes') ? 'reconvert' : undefined))}>重新轉換這個大小</button>
         <button disabled={busy || !sample || rows > MAX_ROWS} onClick={addOwnSize}>另外轉成自訂大小</button>
       </div>
     </Section>

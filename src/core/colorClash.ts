@@ -1,4 +1,5 @@
 import type { CellPosition, Chart } from './chart';
+import { traitsOf } from './craft';
 import { NO_STITCH } from './grid';
 import { stitchById } from './stitches';
 import type { Design } from './types';
@@ -11,6 +12,7 @@ export interface Clash extends CellPosition { width: number }
 
 /** Purls above another colour, and cables that cross two colours. From top to bottom, right after left. */
 export function findClashes({ grid, stitches }: Chart, design: Design): Clash[] {
+  if (!traitsOf(design).reversed) return [];
   const { cols, rows, cells } = grid;
   const isPurl = new Uint8Array(cells.length).fill(design.blank === 'purl' ? 1 : 0);
   const clashes: Clash[] = [];

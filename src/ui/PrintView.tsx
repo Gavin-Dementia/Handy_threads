@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { craftOf } from '../core/craft';
 import { gridSize } from '../core/gauge';
 import type { Chart } from '../core/chart';
 import { symbolFor } from '../core/symbolSets';
@@ -8,7 +9,7 @@ import type { Project, Size } from '../core/types';
 import { estimateYarn } from '../core/yarn';
 import { chartToPng } from './exportChart';
 import { toHex } from './fields';
-import { StitchIcon, SYMBOL_CREDIT } from './StitchPicker';
+import { blankName, creditOf, StitchIcon } from './StitchPicker';
 
 interface Props {
   project: Project;
@@ -55,7 +56,7 @@ export function PrintView({ project, size, chart, view, onDone }: Props) {
       <p>
         {grid.cols} 針 × {grid.rows} 行，{cm(actualWidthCm)} × {cm(actualHeightCm)} cm。
         密度 10 cm：{design.gauge.stitchesPer10cm} 針 × {design.gauge.rowsPer10cm} 行。
-        {design.construction === 'flat' ? '片織：第 1 行由右往左，之後逐行換方向。' : '圈織：每行都由右往左。'}
+        {craftOf(design) === 'crochet' && '鉤針，'}{design.construction === 'flat' ? '來回織（片織）：第 1 行由右往左，之後逐行換方向。' : '圈織：每行都由右往左。'}
       </p>
       <ul>
         {estimateYarn(grid, design).map((e) => {
@@ -73,8 +74,8 @@ export function PrintView({ project, size, chart, view, onDone }: Props) {
           <ul>
             {used.map((s) => <li key={s.id}><StitchIcon stitch={s} set={design.symbolSet} /> {s.name}（{symbolFor(s, design.symbolSet).abbr}）：{s.hint}</li>)}
           </ul>
-          <p>空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>
-          <p>{SYMBOL_CREDIT[design.symbolSet]}</p>
+          <p>空白格＝{blankName(design)}</p>
+          <p>{creditOf(design)}</p>
         </>
       )}
       {url && <img src={url} alt="織圖" onLoad={() => window.print()} />}

@@ -172,7 +172,7 @@ test('plain background is not worth a block', async ({ page }) => {
   await useTool(page, '框選');
   await drag(page, [1, 1], [5, 5]);
   await page.getByRole('button', { name: '另存成圖塊' }).click();
-  await expect(page.getByText('這個範圍只有底色，沒有可以存的顏色。')).toBeVisible();
+  await expect(page.getByText('勾選的部分在這個範圍裡沒有東西可以存。底色不算。')).toBeVisible();
 });
 
 test('touch-ups stay when the block moves away, and can be wiped off', async ({ page }) => {

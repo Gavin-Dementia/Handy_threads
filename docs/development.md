@@ -26,8 +26,10 @@
 1. 在 `src/core/stitches.ts` 加一筆：id、中文名稱、縮寫、說明、寬度和圖形。圖形畫在每針 100 × 100 的方框裡。
 2. 有左右之分的，用 `mirror` 互相指向。
 3. 俄式、日式有自己的畫法時，加到 `russian.ts`、`japanese.ts`。沒加會自動沿用。
-4. 跑 `npm test`。測試會檢查同一套裡沒有兩個看起來一樣的符號。
-5. 更新 [symbols.md](symbols.md)。
+4. 用掉和做出的針數不同時，加到 `stitchLoops.ts`；反面行要換成別的針時，加到 `wrongSide.ts`。
+5. 文字織法的名稱或別名和縮寫不同時，加到 `notations.ts`。鉤針的針法放在 `crochet.ts`。
+6. 跑 `npm test`。測試會檢查同一套裡沒有兩個看起來一樣的符號，以及每種寫法寫出去再讀回來都一樣。
+7. 更新 [symbols.md](symbols.md)。
 
 已發布的 id 不要改，作品檔靠它辨認針法。
 

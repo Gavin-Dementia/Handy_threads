@@ -1,3 +1,4 @@
+import { craftOf } from '../core/craft';
 import { gridSize, MAX_COLS, MAX_ROWS } from '../core/gauge';
 import { changeGauge, resizeBlank } from '../core/resize';
 import type { Design, Gauge, Size } from '../core/types';
@@ -111,12 +112,12 @@ export function SettingsPanel({ design, onChange }: Props) {
         <p className="hint">加大時，新的行加在上方，新的針加在左邊；改小時也從那裡切掉。圖塊的針數不會變。</p>
       </Section>
 
-      <Section id="construction" label="織法設定" title="織法">
+      {craftOf(design) === 'knit' && <Section id="construction" label="織法設定" title="織法">
         <div role="group" aria-label="織法" className="segmented">
           <button aria-pressed={design.construction === 'flat'} onClick={() => onChange({ ...design, construction: 'flat' })}>片織</button>
           <button aria-pressed={design.construction === 'round'} onClick={() => onChange({ ...design, construction: 'round' })}>圈織</button>
         </div>
-      </Section>
+      </Section>}
     </>
   );
 }

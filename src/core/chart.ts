@@ -1,3 +1,4 @@
+import { blockMarks } from './blockParts';
 import { findVersion, setVersionCells, stackBlocks, versionGrid } from './blocks';
 import { nearestLab, srgbToOklab } from './color';
 import { gridSize } from './gauge';
@@ -39,27 +40,43 @@ const blocksOn = (design: Design, sizeId: string, cols: number, rows: number) =>
 /** One and the same array, because finished stacks are remembered by it. */
 const NOTHING: [] = [];
 
-/** A size: background, blocks, painted cells, fabric shape, stitch symbols. A version: just its cells. */
+/** Leaves out every stitch that a later one lies on. */
+function topStitches(stitches: PlacedStitch[], cols: number): PlacedStitch[] {
+  const taken = new Set<number>();
+  return stitches.toReversed().filter(({ col, row, id }) => {
+    const cells = Array.from({ length: stitchById(id)?.width ?? 1 }, (_, i) => row * cols + col + i);
+    if (cells.some((c) => taken.has(c))) return false;
+    for (const c of cells) taken.add(c);
+    return true;
+  }).sort((a, b) => a.row - b.row || a.col - b.col);
+}
+
+/** A size: background, blocks, painted cells, fabric shape, stitch symbols. A version: its cells, shape and stitches. */
 export function buildChart(design: Design, id: string): Chart {
   const version = versionOf(design, id);
-  if (version) return { grid: versionGrid(version), stitches: [], highlight: null };
   const { cols, rows } = surfaceSize(design, id);
-  const cells = blocksOn(design, id, cols, rows).map((c) => (c === TRANSPARENT ? design.backgroundIndex : c));
+  const cells = version ? versionGrid(version).cells.slice()
+    : blocksOn(design, id, cols, rows).map((c) => (c === TRANSPARENT ? design.backgroundIndex : c));
+  const fromBlocks = version ? null : blockMarks(design, id, cols, rows);
   const current = <T>(layer: SizeLayer<T> | undefined) => (layer && layer.cols === cols && layer.rows === rows ? layer.marks : {});
   for (const [r, row] of Object.entries(current(design.paint[id]))) {
     for (const c in row) cells[Number(r) * cols + Number(c)] = row[c];
   }
-  for (const [r, row] of Object.entries(current(design.shapes[id]))) {
-    for (const c in row) cells[Number(r) * cols + Number(c)] = NO_STITCH;
+  const shape = current(design.shapes[id]);
+  fromBlocks?.holes?.forEach((hole, i) => {
+    if (hole && shape[Math.floor(i / cols)]?.[i % cols] !== 0) cells[i] = NO_STITCH;
+  });
+  for (const [r, row] of Object.entries(shape)) {
+    for (const c in row) if (row[c] === 1) cells[Number(r) * cols + Number(c)] = NO_STITCH;
   }
-  const stitches: PlacedStitch[] = [];
+  const own: PlacedStitch[] = [];
   for (const [r, marks] of Object.entries(current(design.stitches[id]))) {
-    for (const [c, stitch] of Object.entries(marks)) {
-      const start = Number(r) * cols + Number(c);
-      const covered = cells.subarray(start, start + (stitchById(stitch)?.width ?? 1));
-      if (!covered.includes(NO_STITCH)) stitches.push({ col: Number(c), row: Number(r), id: stitch });
-    }
+    for (const [c, stitch] of Object.entries(marks)) own.push({ col: Number(c), row: Number(r), id: stitch });
   }
+  const stitches = (fromBlocks && fromBlocks.stitches.length > 0 ? topStitches([...fromBlocks.stitches, ...own], cols) : own).filter((s) => {
+    const start = s.row * cols + s.col;
+    return !cells.subarray(start, start + (stitchById(s.id)?.width ?? 1)).includes(NO_STITCH);
+  });
   let highlight: Uint8Array | null = null;
   const lit = Object.entries(current(design.highlights[id]));
   if (lit.length > 0) {

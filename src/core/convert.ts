@@ -1,3 +1,4 @@
+import { dropParts } from './blockParts';
 import { encodeRuns, findVersion, shownSize, sidewaysSize } from './blocks';
 import { nearestLab, srgbToOklab } from './color';
 import { MAX_COLS, MAX_ROWS } from './gauge';
@@ -109,8 +110,10 @@ export function reconvert(design: Design, versionId: string, image: RgbaImage, c
     const now = shownSize(fitted, next);
     return { ...fitted, right: p.right + Math.floor((old.cols - now.cols) / 2), bottom: p.bottom + Math.floor((old.rows - now.rows) / 2) };
   };
+  // Stitches and shape were drawn for the old number of stitches.
+  const kept = next.cols === version.cols && next.rows === version.rows ? design : dropParts(design, [versionId]);
   return {
-    ...design,
+    ...kept,
     blocks: design.blocks.map((b) => (b === block ? { ...b, ...remember(clean, colors), versions: b.versions.map((v) => (v === version ? next : v)) } : b)),
     placements: Object.fromEntries(Object.entries(design.placements).map(([id, all]) => [id, all.map(refit)])),
   };

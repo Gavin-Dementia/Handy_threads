@@ -1,6 +1,8 @@
 import type { Layer } from './area';
-import { setCells, surfaceSize, type CellPosition } from './chart';
+import { blockMarks } from './blockParts';
+import { setCells, surfaceSize, type CellPosition, type PlacedStitch } from './chart';
 import { findVersion } from './blocks';
+import { blankStitch } from './craft';
 import { TRANSPARENT } from './grid';
 import { stitchById, WIDEST_STITCH } from './stitches';
 import type { Design, SizeLayer } from './types';
@@ -54,16 +56,26 @@ export function applyInk(
 
   if (ink.kind === 'clearStitch') {
     const layer = editLayer(design.stitches[sizeId], cols, rows);
-    for (const { col, row } of all) removeOverlaps(layer.row(row), col, 1);
+    // Stitches of a block stay in the block, so the plain stitch covers them.
+    const below = coveredCells(blockMarks(design, sizeId, cols, rows).stitches, cols);
+    for (const { col, row } of all) {
+      removeOverlaps(layer.row(row), col, 1);
+      if (below.has(row * cols + col)) layer.row(row)[col] = blankStitch(design);
+    }
     return { ...design, stitches: { ...design.stitches, [sizeId]: layer.finish() } };
   }
-  const layer = editLayer<1>(design.shapes[sizeId], cols, rows);
+  const layer = editLayer<0 | 1>(design.shapes[sizeId], cols, rows);
+  const { holes } = blockMarks(design, sizeId, cols, rows);
   for (const { col, row } of all) {
     if (ink.kind === 'none') layer.row(row)[col] = 1;
+    else if (holes?.[row * cols + col]) layer.row(row)[col] = 0;
     else delete layer.row(row)[col];
   }
   return { ...design, shapes: { ...design.shapes, [sizeId]: layer.finish() } };
 }
+
+const coveredCells = (stitches: PlacedStitch[], cols: number) =>
+  new Set(stitches.flatMap(({ col, row, id }) => Array.from({ length: stitchById(id)?.width ?? 1 }, (_, i) => row * cols + col + i)));
 
 /** Drops stitches of one row that touch the given columns, including cables starting further left. */
 function removeOverlaps(row: Record<string, string>, col: number, width: number) {
@@ -108,8 +120,8 @@ function placeStitches(
 }
 
 /** Stretches a fabric shape to the stitch count of another size. */
-function resample(layer: SizeLayer<1>, cols: number, rows: number): SizeLayer<1> {
-  const marks: SizeLayer<1>['marks'] = {};
+function resample(layer: SizeLayer<0 | 1>, cols: number, rows: number): SizeLayer<0 | 1> {
+  const marks: SizeLayer<0 | 1>['marks'] = {};
   for (let row = 0; row < rows; row++) {
     const source = layer.marks[Math.floor(((row + 0.5) * layer.rows) / rows)];
     if (!source) continue;
@@ -148,7 +160,7 @@ export function copyShapeToAll(design: Design, fromId: string): Design {
     const { cols, rows } = surfaceSize(design, id);
     return [id, id === fromId ? from : resample(from, cols, rows)];
   }));
-  return { ...design, shapes };
+  return { ...design, shapes: { ...design.shapes, ...shapes } };
 }
 
 /**
@@ -174,7 +186,7 @@ export function copyStitchesToAll(design: Design, fromId: string): { design: Des
     }
     return [id, { cols, rows, marks }];
   }));
-  return { design: { ...design, stitches }, left };
+  return { design: { ...design, stitches: { ...design.stitches, ...stitches } }, left };
 }
 
 const ERASERS: Record<Layer, Ink> = { color: { kind: 'erase' }, stitch: { kind: 'clearStitch' }, shape: { kind: 'restore' } };
@@ -199,7 +211,10 @@ export function clearLayer(design: Design, sizeId: string, what: keyof typeof DR
 /** Empties every size. Blocks, yarns, sizes and gauge stay. */
 export function startOver(design: Design): Design {
   const { placements, paint, stitches, shapes, highlights } = design;
-  const empty = [paint, stitches, shapes, highlights].every((layers) => Object.values(layers).every(({ marks }) => Object.keys(marks).length === 0))
+  const isSize = (id: string) => design.sizes.some((s) => s.id === id);
+  const empty = [paint, stitches, shapes, highlights].every((layers) => Object.entries(layers).every(([id, { marks }]) => !isSize(id) || Object.keys(marks).length === 0))
     && Object.values(placements).every((list) => list.length === 0);
-  return empty ? design : { ...design, placements: {}, paint: {}, stitches: {}, shapes: {}, highlights: {} };
+  // What belongs to a block is kept under the id of its version.
+  const ofBlocks = <T,>(layers: Record<string, T>) => Object.fromEntries(Object.entries(layers).filter(([id]) => !isSize(id)));
+  return empty ? design : { ...design, placements: {}, paint: {}, stitches: ofBlocks(stitches), shapes: ofBlocks(shapes), highlights: {} };
 }

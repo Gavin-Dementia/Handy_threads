@@ -1,7 +1,10 @@
+import type { Layer } from './area';
+import { copyParts, dropParts } from './blockParts';
 import { encodeRuns, findVersion, shownSize, sidewaysSize, topLeft, turnPlacement } from './blocks';
 import { buildChart, surfaceSize, type CellPosition } from './chart';
 import { NO_STITCH, TRANSPARENT } from './grid';
-import type { Block, Design, Placement, Version } from './types';
+import { stitchById } from './stitches';
+import type { Block, Design, Placement, SizeLayer, Version } from './types';
 
 const placementsOf = (design: Design, sizeId: string) => design.placements[sizeId] ?? [];
 const withPlacements = (design: Design, sizeId: string, placements: Placement[]): Design =>
@@ -79,14 +82,14 @@ export function detachPlacement(design: Design, sizeId: string, id: string, ids:
   const { versionId } = placementsOf(design, sizeId).find((p) => p.id === id)!;
   const { block, version } = findVersion(design.blocks, versionId)!;
   const own: Block = { ...block, id: ids.block, name: freeName(design, block.name.replace(/ \d+$/, ''), 2), versions: [{ ...version, id: ids.version }] };
-  return updatePlacement({ ...design, blocks: [...design.blocks, own] }, sizeId, id, (p) => ({ ...p, versionId: ids.version }));
+  return updatePlacement(copyParts({ ...design, blocks: [...design.blocks, own] }, version.id, ids.version), sizeId, id, (p) => ({ ...p, versionId: ids.version }));
 }
 
 export function deleteBlock(design: Design, blockId: string): Design {
   const gone = new Set(design.blocks.find((b) => b.id === blockId)!.versions.map((v) => v.id));
   const blocks = design.blocks.filter((b) => b.id !== blockId);
   return {
-    ...design,
+    ...dropParts(design, [...gone]),
     blocks,
     pictures: Object.fromEntries(Object.entries(design.pictures).filter(([id]) => blocks.some((b) => b.pictureId === id))),
     placements: Object.fromEntries(Object.entries(design.placements).map(([size, all]) => [size, all.filter((p) => !gone.has(p.versionId))])),
@@ -98,7 +101,7 @@ export function deleteVersion(design: Design, versionId: string): Design {
   const { block } = findVersion(design.blocks, versionId)!;
   if (block.versions.length === 1) throw new Error('Cannot delete the last version');
   return {
-    ...design,
+    ...dropParts(design, [versionId]),
     blocks: design.blocks.map((b) => (b === block ? { ...b, versions: b.versions.filter((v) => v.id !== versionId) } : b)),
     placements: Object.fromEntries(Object.entries(design.placements).map(([size, all]) => [size, all.filter((p) => p.versionId !== versionId)])),
   };
@@ -116,22 +119,42 @@ export function sticksOut(design: Design, sizeId: string): boolean {
   });
 }
 
-/** Makes a block of the colours seen in an area; null when there is nothing but background. */
-export function saveArea(design: Design, sizeId: string, a: CellPosition, b: CellPosition, ids: { block: string; version: string }): Design | null {
-  const { grid } = buildChart(design, sizeId);
+const EVERYTHING: Record<Layer, boolean> = { color: true, stitch: true, shape: true };
+
+/** Makes a block of what is seen in an area; null when there is nothing but background. Stitches count when all of them is inside. */
+export function saveArea(
+  design: Design, sizeId: string, a: CellPosition, b: CellPosition, ids: { block: string; version: string }, wanted = EVERYTHING,
+): Design | null {
+  const { grid, stitches } = buildChart(design, sizeId);
   const [left, top] = [Math.min(a.col, b.col), Math.min(a.row, b.row)];
   const cols = Math.abs(a.col - b.col) + 1;
   const rows = Math.abs(a.row - b.row) + 1;
   const cells = Uint8Array.from({ length: cols * rows }, (_, i) => {
     const cell = grid.cells[(top + Math.floor(i / cols)) * grid.cols + left + (i % cols)];
-    return cell === NO_STITCH || cell === design.backgroundIndex ? TRANSPARENT : cell;
+    return !wanted.color || cell === NO_STITCH || cell === design.backgroundIndex ? TRANSPARENT : cell;
   });
-  if (cells.every((cell) => cell === TRANSPARENT)) return null;
+  const drawn: SizeLayer<string>['marks'] = {};
+  const missing: SizeLayer<1>['marks'] = {};
+  for (const s of wanted.stitch ? stitches : []) {
+    const [col, row] = [s.col - left, s.row - top];
+    if (col >= 0 && col + (stitchById(s.id)?.width ?? 1) <= cols && row >= 0 && row < rows) (drawn[row] ??= {})[col] = s.id;
+  }
+  for (let i = 0; wanted.shape && i < cols * rows; i++) {
+    const [col, row] = [i % cols, Math.floor(i / cols)];
+    if (grid.cells[(top + row) * grid.cols + left + col] === NO_STITCH) (missing[row] ??= {})[col] = 1;
+  }
+  const [hasStitches, hasShape] = [drawn, missing].map((marks) => Object.keys(marks).length > 0);
+  if (!hasStitches && !hasShape && cells.every((cell) => cell === TRANSPARENT)) return null;
   const block: Block = {
     id: ids.block, name: freeName(design, '圖塊', design.blocks.length + 1), pictureId: null,
     versions: [{ id: ids.version, sizeId: null, cols, rows, runs: encodeRuns(cells, cols), edited: false }],
   };
-  return { ...design, blocks: [...design.blocks, block] };
+  return {
+    ...design,
+    blocks: [...design.blocks, block],
+    stitches: hasStitches ? { ...design.stitches, [ids.version]: { cols, rows, marks: drawn } } : design.stitches,
+    shapes: hasShape ? { ...design.shapes, [ids.version]: { cols, rows, marks: missing } } : design.shapes,
+  };
 }
 
 /** Names of the other sizes that already have blocks. */

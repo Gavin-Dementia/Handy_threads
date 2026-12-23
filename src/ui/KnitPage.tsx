@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { blankStitch, traitsOf } from '../core/craft';
 import { rowInstruction, rowShaping } from '../core/rows';
 import { symbolFor } from '../core/symbolSets';
 import { stitchById } from '../core/stitches';
@@ -94,7 +95,7 @@ export function KnitPage({ project, dispatch, sizeId, onSize, centred, onCentred
                     {design.yarns[run.yarnIndex].name}
                   </>
                 )}{' '}
-                {run.stitchId ? `${stitchById(run.stitchId)!.name} ` : run.yarnIndex !== null && design.blank === 'purl' && '上針 '}<b>{run.count}</b>{i < row.runs.length - 1 && '、'}
+                {run.stitchId ? `${stitchById(run.stitchId)!.name} ` : run.yarnIndex !== null && blankStitch(design) === 'purl' && '上針 '}<b>{run.count}</b>{i < row.runs.length - 1 && '、'}
               </span>
             ))}
           </p>
@@ -104,7 +105,7 @@ export function KnitPage({ project, dispatch, sizeId, onSize, centred, onCentred
             {rowStitches.map((s) => <li key={s.id}><StitchIcon stitch={s} set={design.symbolSet} /> {s.name}（{symbolFor(s, design.symbolSet).abbr}）：{s.hint}</li>)}
           </ul>
         )}
-        {row?.direction === 'ltr' && stitches.length > 0 && (
+        {row?.direction === 'ltr' && stitches.length > 0 && traitsOf(design).reversed && (
           <p className="hint">這是反面行：符號照織片正面畫，所以圖上的下針要織上針，上針要織下針。</p>
         )}
         <div className="row-actions">

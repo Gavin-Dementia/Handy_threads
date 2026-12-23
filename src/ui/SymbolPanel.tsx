@@ -1,15 +1,15 @@
 import { SYMBOL_SETS, symbolFor } from '../core/symbolSets';
-import { STITCHES, type Stitch } from '../core/stitches';
+import { traitsOf } from '../core/craft';
+import { stitchById, type Stitch } from '../core/stitches';
 import type { Design } from '../core/types';
 import { Section } from './Section';
-import { StitchIcon } from './StitchPicker';
+import { blankName, StitchIcon } from './StitchPicker';
 
 const LINKS = [
   ['https://www.craftyarncouncil.com/standards/knit-chart-symbols', '美式：Craft Yarn Council 官方符號表（英文）'],
   ['https://yarn21.ru/articles/osvaivaem-osnovnye-znaki-v-skhemakh-dlya-vyazaniya/', '俄式：yarn21 基本符號說明（俄文）'],
   ['https://tamica.ru/scheme/', '俄式：Tamica 織圖編輯器，建立格子後會顯示符號（俄文）'],
 ];
-const BLANKS = [['knit', '下針'], ['purl', '上針']] as const;
 
 function Comparison({ stitches, onPick }: { stitches: Stitch[]; onPick(id: string): void }) {
   return (
@@ -39,28 +39,31 @@ interface Props {
 }
 
 export function SymbolPanel({ design, used, onChange, onPick }: Props) {
+  const { stitches, blanks, credit } = traitsOf(design);
   return (
     <Section id="symbols" label="符號對照" title="對照和空白格">
-      <div className="labelled">
-        <span id="blank-label">空白格代表</span>
-        <div className="segmented" role="group" aria-labelledby="blank-label">
-          {BLANKS.map(([id, label]) => (
-            <button key={id} aria-pressed={design.blank === id} onClick={() => onChange({ ...design, blank: id })}>{label}</button>
-          ))}
+      {blanks.length > 1 ? (
+        <div className="labelled">
+          <span id="blank-label">空白格代表</span>
+          <div className="segmented" role="group" aria-labelledby="blank-label">
+            {(['knit', 'purl'] as const).map((id) => (
+              <button key={id} aria-pressed={design.blank === id} onClick={() => onChange({ ...design, blank: id })}>{stitchById(id)!.name}</button>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : <p>空白格代表{blankName(design)}</p>}
       {used.length > 0
         ? <Comparison stitches={used} onPick={onPick} />
         : <p className="hint">這張圖還沒有針法符號。打開對照表，按針法名稱就能選來畫。</p>}
       <details>
         <summary>完整對照表</summary>
-        <Comparison stitches={STITCHES} onPick={onPick} />
+        <Comparison stitches={stitches} onPick={onPick} />
       </details>
-      <Section id="links" title="參考連結">
+      {!credit && <Section id="links" title="參考連結">
         <ul className="links">
           {LINKS.map(([href, label]) => <li key={href}><a href={href} target="_blank" rel="noreferrer">{label}</a></li>)}
         </ul>
-      </Section>
+      </Section>}
     </Section>
   );
 }

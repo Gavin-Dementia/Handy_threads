@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { hasPart, isMarked } from '../core/blockParts';
 import { findVersion, mirrorPlacement, placementAt, shownSize, topLeft } from '../core/blocks';
 import { constrain, ellipseCells, lineCells, rectCells } from '../core/cells';
 import { canFlip, copyArea, eraseClip, flipArea, pasteClip, type Clip, type Direction, type Layer } from '../core/area';
 import { buildChart, floodCells, mergeYarn, surfaceSize, type CellPosition } from '../core/chart';
 import { findClashes } from '../core/colorClash';
+import { traitsOf } from '../core/craft';
 import { NO_STITCH, TRANSPARENT } from '../core/grid';
 import { applyInk, clearHighlight, clearLayer, copyShapeToAll, copyStitchesToAll, eraseArea, startOver, toggleHighlight, type Ink } from '../core/layers';
 import {
@@ -35,7 +37,7 @@ import { PrintView } from './PrintView';
 import { Section } from './Section';
 import { shapingGapText } from './shapingGapText';
 import type { Sidebars } from './sidebars';
-import { StitchIcon, StitchPicker } from './StitchPicker';
+import { blankName, StitchIcon, StitchPicker } from './StitchPicker';
 import { SymbolPanel } from './SymbolPanel';
 import { SymbolStyleBar } from './SymbolStyleBar';
 import { useChart } from './useChart';
@@ -65,14 +67,16 @@ const NOTHING_TO_DELETE: Record<Layer, string> = {
 const TYPING = 'input:not([type=checkbox], [type=radio], [type=color], [type=file]), textarea';
 const QUESTIONS: Record<Question, { title: string; text: string; yes: string }> = {
   cut: { title: '會切掉畫過的部分', text: '改小後，上方或左邊有畫過的部分會被切掉。目前的版本會保留，之後可以還原。', yes: '切掉' },
-  reconvert: { title: '手動修改會被蓋掉', text: '這個圖塊修改過。重新轉換會照原圖重做，修改的格子會被蓋掉。目前的版本會保留，之後可以還原。', yes: '重新轉換' },
+  reconvert: { title: '手動修改會被蓋掉', text: '這個圖塊修改過。重新轉換會照原圖重做，修改的格子會被蓋掉；針數或行數改變時，圖塊的針法和外形也會清掉。目前的版本會保留，之後可以還原。', yes: '重新轉換' },
   layout: { title: '其他尺寸的圖塊會被取代', text: '其他尺寸已經有圖塊。套用後會換成這個尺寸的排法，按「上一步」可以回到現在。', yes: '套用' },
   stitches: { title: '其他尺寸的針法會被取代', text: '其他尺寸已經有針法符號。套用後會換成這個尺寸的針法，按「上一步」可以回到現在。', yes: '套用' },
   deleteVersion: { title: '這個大小還放在織片上', text: '刪除後，每個尺寸上用這個大小的圖塊都會消失，其他大小不變。按「上一步」可以拿回來。', yes: '刪除這個大小' },
   deleteBlock: { title: '圖塊還放在織片上', text: '刪除後，每個尺寸上的這個圖塊都會消失，按「上一步」可以拿回來。', yes: '刪除圖塊' },
   restart: { title: '從頭開始', text: '每個尺寸的織片都會清空：放上的圖塊、畫的顏色、針法、外形和高亮。圖塊清單、線色、尺寸、密度和編織進度會留下。目前的版本會保留，之後可以還原。', yes: '全部清空' },
 };
+const PARTS: [Layer, string][] = [['color', '顏色'], ['stitch', '針法'], ['shape', '外形']];
 const DRAWN_HERE: Record<Mode, string> = { picture: '圖塊擺放', color: '上色', stitch: '針法', shape: '外形' };
+const UPSIDE_DOWN = '這個圖塊有針法。轉向或倒過來就不是同一種織法，所以不能轉';
 const cornerOf = ([a, b]: Area): CellPosition => ({ col: Math.min(a.col, b.col), row: Math.min(a.row, b.row) });
 
 interface Props {
@@ -102,6 +106,10 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
   useEffect(() => { if (edited && !editing) setEdited(null); }, [edited, editing]);
   const chartId = editing ? editing.version.id : sizeId;
   const workspace: Workspace = editing ? 'edit' : mode;
+  /** What is changed about the block being edited. */
+  const [part, setPart] = useState<Layer>('color');
+  const layer = editing ? part : LAYERS[workspace];
+  const traits = traitsOf(design);
   const chart = useMemo(() => (chartId === sizeId ? fabric : buildChart(design, chartId)), [chartId, sizeId, fabric, design]);
   const { grid } = chart;
   const size = design.sizes.find((s) => s.id === sizeId)!;
@@ -112,12 +120,15 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
   /** What the canvas was last asked to bring to the middle. */
   const [goal, setGoal] = useState<{ cell?: CellPosition } | null>(null);
   const [chosenTool, setTool] = useState<Tool>('move');
-  const tool = TOOLS[workspace].some(([id]) => id === chosenTool) ? chosenTool : 'move';
-  const layer = LAYERS[workspace];
+  // Only colours can be picked up from the chart.
+  const tools = TOOLS[workspace].filter(([id]) => id !== 'pick' || layer === 'color');
+  const tool = tools.some(([id]) => id === chosenTool) ? chosenTool : 'move';
   /** By id, so that deleting another yarn changes nothing. null takes colours away. */
   const [yarnId, setYarnId] = useState<string | null>(design.yarns[0].id);
   /** null clears symbols. */
-  const [stitchId, setStitchId] = useState<string | null>('purl');
+  const [stitchId, setStitchId] = useState<string | null>(() => traits.stitches.find((s) => s.id !== traits.blanks[0])!.id);
+  /** What a framed part takes along when it becomes a block. */
+  const [wanted, setWanted] = useState<Record<Layer, boolean>>({ color: true, stitch: true, shape: true });
   const [cutting, setCutting] = useState(true);
   const [mirror, setMirror] = useState(false);
   const [hollow, setHollow] = useState(false);
@@ -142,7 +153,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
   const chosen = (workspace === 'picture' && design.placements[sizeId]?.find((p) => p.id === chosenId)) || null;
   /** Where the block being dragged was when it was taken hold of. */
   const grabbed = useRef<{ id: string; right: number; bottom: number } | null>(null);
-  const blockAt = (list: Placement[], at: CellPosition) => placementAt(design.blocks, list, grid.cols, grid.rows, at);
+  const blockAt = (list: Placement[], at: CellPosition) => placementAt(design.blocks, list, grid.cols, grid.rows, at, (id, cell) => isMarked(design, id, cell));
   /** Said until the design changes again. */
   const [done, setDone] = useState<{ text: string; design: Design } | null>(null);
 
@@ -214,7 +225,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
     points.current = [];
     setPath([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspace]);
+  }, [workspace, layer]);
 
   /** The design as it would be if the pointer were lifted now. */
   function drawn(points: CellPosition[]): Design {
@@ -272,6 +283,8 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
       apply(drawn(done));
       if (floating.from) setFloating(null);
     } else if (tool === 'select' || tool === 'frame') {
+      // Two things in hand would mix up what can be done with each.
+      setChosenId(null);
       setArea([at, done.at(-1)!]);
     } else if (tool === 'block') {
       const { col, row } = done.at(-1)!;
@@ -392,8 +405,8 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
   }
 
   function saveFrame() {
-    const next = saveArea(design, sizeId, ...area!, { block: newId(), version: newId() });
-    if (!next) return setNote('這個範圍只有底色，沒有可以存的顏色。');
+    const next = saveArea(design, sizeId, ...area!, { block: newId(), version: newId() }, wanted);
+    if (!next) return setNote('勾選的部分在這個範圍裡沒有東西可以存。底色不算。');
     apply(next);
     setArea(null);
     setDone({ text: `已存成「${next.blocks.at(-1)!.name}」。在圖塊清單按「放上」就能使用。`, design: next });
@@ -419,11 +432,15 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
     setDone({ text: `已清除尺寸 ${size.name} 的${DRAWN_HERE[mode]}。按「上一步」可以拿回來。`, design: next });
   }
   const shapingGaps = useMemo(() => findShapingGaps(fabric), [fabric]);
-  const usedStitches = [...new Set(fabric.stitches.map((s) => s.id))].map((id) => stitchById(id)!);
+  const stitchesOf = (list: typeof fabric.stitches) => [...new Set(list.map((s) => s.id))].map((id) => stitchById(id)!);
+  const usedStitches = stitchesOf(fabric.stitches);
   const chosenStitch = stitchId === null ? null : stitchById(stitchId)!;
   const shaped = Object.keys(design.shapes[sizeId]?.marks ?? {}).length > 0;
   const placed = design.placements[sizeId] ?? [];
   const { cols, rows } = surfaceSize(design, sizeId);
+  const stitched = chosen !== null && hasPart(design, chosen.versionId, 'stitches');
+  /** One that was turned before it got stitches can still be turned back. */
+  const fixed = stitched && chosen.turns === 0;
   const update = (change: Parameters<typeof updatePlacement>[3]) => apply(updatePlacement(design, sizeId, chosen!.id, change));
 
   return (
@@ -465,7 +482,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
           {floats.length > 0 && (
             <label className="check"><input type="checkbox" checked={showFloats} onChange={(e) => setShowFloats(e.target.checked)} />標出渡線</label>
           )}
-          <label className="check"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />提醒針法和換色互相影響</label>
+          {traits.reversed && <label className="check"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />提醒針法和換色互相影響</label>}
         </DisplayMenu>
         <div className="zoom">
           <button aria-label="縮小" onClick={() => changeZoom(zoom / 1.4)}>−</button>
@@ -491,7 +508,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
       </div>
       <div className={`design${bars.left ? '' : ' no-left'}${bars.right ? '' : ' no-right'}`}>
         <div className="segmented tools" role="group" aria-label="工具">
-          {TOOLS[workspace].map(([id, label]) => (
+          {tools.map(([id, label]) => (
             <button key={id} aria-pressed={tool === id} onClick={() => chooseTool(id)}><Icon name={id} />{t(label)}</button>
           ))}
         </div>
@@ -500,6 +517,9 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
           {editing && (
             <div className="editing" role="status">
               <span>正在編輯：{editing.block.name}</span>
+              <div className="segmented" role="group" aria-label="要改的部分">
+                {PARTS.map(([id, label]) => <button key={id} aria-pressed={part === id} onClick={() => setPart(id)}>{t(label)}</button>)}
+              </div>
               <button className="primary" onClick={() => setEdited(null)}>完成</button>
             </div>
           )}
@@ -518,17 +538,21 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
           )}
           {area && workspace === 'picture' && (
             <div className="toolbar" role="group" aria-label="框選的範圍">
-              <button onClick={saveFrame}>另存成圖塊</button>
+              <span>帶走</span>
+              {PARTS.map(([id, label]) => (
+                <label key={id} className="check"><input type="checkbox" checked={wanted[id]} onChange={(e) => setWanted({ ...wanted, [id]: e.target.checked })} />{t(label)}</label>
+              ))}
+              <button disabled={!PARTS.some(([id]) => wanted[id])} onClick={saveFrame}>另存成圖塊</button>
               <button onClick={() => setArea(null)}>取消選取</button>
             </div>
           )}
           {chosen && (
             <div className="toolbar" role="group" aria-label="圖塊操作">
-              <button onClick={() => { setEdited({ versionId: chosen.versionId, sizeId }); setTool('pen'); }}>編輯圖塊</button>
+              <button onClick={() => { setEdited({ versionId: chosen.versionId, sizeId }); setPart('color'); setTool('pen'); }}>編輯圖塊</button>
               <button onClick={() => { const id = newId(); apply(copyPlacement(design, sizeId, chosen.id, id)); setChosenId(id); }}>複製</button>
               <button onClick={() => update((p) => mirrorPlacement(p, 'horizontal'))}>左右鏡像</button>
-              <button onClick={() => update((p) => mirrorPlacement(p, 'vertical'))}>上下鏡像</button>
-              <button onClick={() => apply(turnShown(design, sizeId, chosen.id))}>轉 90°</button>
+              <button disabled={fixed} title={fixed ? UPSIDE_DOWN : undefined} onClick={() => update((p) => mirrorPlacement(p, 'vertical'))}>上下鏡像</button>
+              <button disabled={fixed} title={fixed ? UPSIDE_DOWN : undefined} onClick={() => apply(turnShown(design, sizeId, chosen.id))}>轉 90°</button>
               <button disabled={placed.at(-1) === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, 1))}>上移一層</button>
               <button disabled={placed[0] === chosen} onClick={() => apply(stackPlacement(design, sizeId, chosen.id, -1))}>下移一層</button>
               <button disabled={timesPlaced(design, chosen.versionId) < 2} onClick={() => apply(detachPlacement(design, sizeId, chosen.id, { block: newId(), version: newId() }))}>變成獨立圖塊</button>
@@ -560,12 +584,12 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
                   {editing ? '透明' : '擦掉'}
                 </button>
               )}
-              {mode === 'stitch' && (
+              {layer === 'stitch' && (
                 <span className="labelled">
                   正在畫：{chosenStitch ? <><StitchIcon stitch={chosenStitch} set={design.symbolSet} />{chosenStitch.name}</> : '清除符號'}
                 </span>
               )}
-              {mode === 'shape' && (
+              {layer === 'shape' && (
                 <>
                   <button aria-pressed={cutting} onClick={() => { setCutting(true); startDrawing(); }}>去掉針</button>
                   <button aria-pressed={!cutting} onClick={() => { setCutting(false); startDrawing(); }}>恢復針</button>
@@ -639,23 +663,25 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
                 <p>圖塊 {grid.cols} 針 × {grid.rows} 行</p>
                 <p>{editing.block.name} {versionName(design, editing.version)}，會影響 {timesPlaced(design, editing.version.id)} 個</p>
                 <p className="hint">這裡只有這個圖塊。改完後，每個尺寸上同一個大小的「{editing.block.name}」都會一起變，鏡像和旋轉過的也一樣。</p>
-                <p className="hint">灰白格是透明的，看得到下面的圖塊或底色。用「透明」可以把格子擦掉。只想改織片上的一處時，按「完成」，再到「上色」畫。</p>
+                {part === 'color' && <p className="hint">灰白格是透明的，看得到下面的圖塊或底色。用「透明」可以把格子擦掉。只想改織片上的一處時，按「完成」，再到「上色」畫。</p>}
+                {part === 'stitch' && <p className="hint">左右鏡像的圖塊會換成對稱的針法。上下鏡像或轉過的圖塊不會顯示針法。</p>}
+                {part === 'shape' && <p className="hint">去掉的針放到織片上就是沒有針的格子。</p>}
               </Section>
             )}
             {mode === 'color' && <YarnPanel design={design} grid={fabric.grid} sizeName={size.name} otherShortages={otherShortages} onChange={apply} onMerge={merge} />}
-            {mode === 'stitch' && (
+            {layer === 'stitch' && (
               <>
                 <StitchPicker
-                  set={design.symbolSet} blank={design.blank} onSet={(symbolSet) => apply({ ...design, symbolSet })}
+                  design={design} onSet={(symbolSet) => apply({ ...design, symbolSet })}
                   selected={stitchId} onPick={chooseStitch} onClear={() => chooseStitch(null)}
                 />
-                {design.sizes.length > 1 && (
+                {!editing && design.sizes.length > 1 && (
                   <Section id="copy-stitches" label="其他尺寸的針法" title="其他尺寸">
                     <div className="actions"><button disabled={!isStitched(sizeId)} onClick={copyStitches}>針法套用到其他尺寸</button></div>
                     <p className="hint">針數和行數不縮放，左右對齊織片中間，上下從第 1 行算起。</p>
                   </Section>
                 )}
-                <SymbolPanel design={design} used={usedStitches} onChange={apply} onPick={chooseStitch} />
+                <SymbolPanel design={design} used={editing ? stitchesOf(chart.stitches) : usedStitches} onChange={apply} onPick={chooseStitch} />
                 <SymbolStyleBar design={design} onChange={apply} />
               </>
             )}
@@ -670,6 +696,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
           </div>
           <div className="notes">
             {!editing && sticksOut(design, sizeId) && <p className="warning">有圖塊超出織片，超出的部分不會織到。到「圖片」模式可以移動它。</p>}
+            {stitched && chosen.turns !== 0 && <p className="warning">這個圖塊上下顛倒或轉過，所以沒有顯示它的針法。轉回來就會出現。</p>}
             {mode === 'color' && floats.length > 0 && (
               <p className="warning">有 {floats.length.toLocaleString('zh-TW')} 處渡線超過 {design.maxFloatCm} cm。在「顯示」勾選「標出渡線」可看位置；可以改用嵌花，或在中間補幾針。</p>
             )}
@@ -678,7 +705,7 @@ export function DesignView({ state, dispatch, platform, sizeId, onSize, tabs, me
               <p className="hint">還沒有選要描邊的部分。在「上色」或「針法」用「高亮」點一個色塊，或用「選取」框一塊再按「高亮這塊」。</p>
             )}
             {fabric.highlight && !editing && <div className="toolbar"><button onClick={() => apply(clearHighlight(design, sizeId))}>清除高亮</button></div>}
-            {usedStitches.length > 0 && !editing && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{design.blank === 'purl' ? '上針' : '下針'}</p>}
+            {usedStitches.length > 0 && !editing && <p>用到的針法：{usedStitches.map((s) => s.name).join('、')}。空白格＝{blankName(design)}</p>}
             {remind && !editing && (
               <p className="hint">
                 {clashes.length === 0 ? '沒有找到針法和換色互相影響的地方。' : `橘色標出 ${clashes.length.toLocaleString('zh-TW')} 處：上針的正面會露出下面一行的顏色，麻花跨到兩種顏色時顏色會跟著交叉。想要這種效果就不用改。`}

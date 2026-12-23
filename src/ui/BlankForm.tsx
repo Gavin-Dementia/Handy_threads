@@ -1,9 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CRAFTS } from '../core/craft';
 import { MAX_COLS, MAX_ROWS } from '../core/gauge';
 import type { Gauge } from '../core/types';
 import { NumberField } from './NumberField';
 
 interface Props {
+  /** Usual for the craft; choosing another craft sets it again. */
+  firstGauge?: Gauge;
   onDone(name: string, cols: number, rows: number, gauge: Gauge): Promise<void>;
   onCancel(): void;
 }
@@ -16,15 +19,17 @@ const roundCm = (cm: number) => Math.round(cm * 10) / 10;
 export const aboutCm = (widthCm: number, heightCm: number) => `約 ${roundCm(widthCm)} × ${roundCm(heightCm)} cm`;
 
 /** Starts a chart without a picture. */
-export function BlankForm({ onDone, onCancel }: Props) {
+export function BlankForm({ firstGauge = CRAFTS.knit.firstGauge, onDone, onCancel }: Props) {
   const [name, setName] = useState('');
-  const [values, setValues] = useState({ cols: 40, rows: 40, stitchesPer10cm: 20, rowsPer10cm: 28 });
+  const [values, setValues] = useState({ cols: 40, rows: 40, ...firstGauge });
   // A field may commit while the button is being handled, before the next render.
   const latest = useRef(values);
   const set = (change: Partial<typeof values>) => {
     latest.current = { ...latest.current, ...change };
     setValues(latest.current);
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `set` always does the same
+  useEffect(() => set(firstGauge), [firstGauge]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLElement>(null);
